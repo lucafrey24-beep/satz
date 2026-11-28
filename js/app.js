@@ -18,7 +18,7 @@ const iB = (title, html) => { INFOS[title] = html; return `<button type="button"
 const iL = (title, html) => { INFOS[title] = html; return `<button type="button" class="ilink" data-act="info" data-t="${esc(title)}" aria-haspopup="dialog">${ICO}<span>${esc(title)}</span></button>`; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const D = () => St.S;
-export const APP_VERSION = "0.11.6";
+export const APP_VERSION = "0.11.7";
 const ui = {day: null, eday: 0, summary: false, key: "", kg: 0, reps: 8, rir: null, draft: null, draftNew: false, pq: "", pm: "", kit: "", exq: "", histEx: ""};
 const fmt = St.fmt;
 const scheme = sl => `${sl.sets}×${sl.min}–${sl.max}${St.ex(sl.exId).unit === "s" ? " s" : ""}`;
@@ -1885,7 +1885,7 @@ function adaptCard() {
 
 /* ---------- Hinzufügen ---------- */
 function openFoodAdd(meal) {
-  ui.fmeal = meal; ui.fq = ""; ui.foff = null; ui.foffState = "";
+  ui.fmeal = meal; ui.fq = ""; ui.foff = null; ui.foffState = ""; ui.fnewfav = false;
   openDialog(`<h2 id="dlg-h">${esc(tx("{meal}: hinzufügen", {meal: mealName(meal)}))}</h2>
     <div class="row-btns" style="margin:0 0 16px"><button class="btn small primary" data-act="scan">${tx("Barcode scannen")}</button><button class="btn small" data-act="newfood">${tx("Neues Lebensmittel")}</button><button class="btn small" data-act="fquick" aria-haspopup="dialog">${tx("Nur kcal")}</button></div>
     <label class="field">${tx("Suchen")} <input id="fq" type="search" data-on="fq" autocomplete="off" enterkeyhint="search"></label>
@@ -1898,24 +1898,32 @@ function localFoods(q) {
   return Object.values(D().foods).filter(f => !q || (f.name + " " + (f.brand || "")).toLowerCase().includes(q))
     .sort((a, b) => (used[b.id] ?? -1) - (used[a.id] ?? -1) || a.name.localeCompare(b.name, L()));
 }
+/* Ohne Suchbegriff zwei Listen: „Zuletzt“ (nach letzter Verwendung) und „Favoriten“ (vorab anlegbar, alphabetisch).
+   Der Stern neben jedem Treffer setzt oder löscht den Favoriten, ohne etwas einzutragen. */
 function renderFoodResults() {
   const box = $("#fres"); if (!box) return;
-  const q = ui.fq.trim().toLowerCase(), all = localFoods(q);
-  const favs = q ? [] : all.filter(f => f.fav), list = all.filter(f => !favs.includes(f)).slice(0, 30);
-  ui.fcands = [...favs, ...list];
-  const item = (f, i) => `<li><button data-act="pickfood" data-i="${i}"><b>${f.fav ? `<span aria-hidden="true">★ </span>` : ""}${esc(f.name)}${f.fav && q ? `<span class="sr"> (${tx("Favorit")})</span>` : ""}</b><small>${esc(foodLine(f))}</small></button></li>`;
+  const q = ui.fq.trim().toLowerCase(), all = localFoods(q), tab = ui.ftab === "fav" ? "fav" : "recent";
+  const favs = all.filter(f => f.fav).sort((a, b) => a.name.localeCompare(b.name, L()));
+  ui.fcands = q ? all.slice(0, 30) : tab === "fav" ? favs : all.slice(0, 30);
+  const item = (f, i) => `<li class="frow"><button data-act="pickfood" data-i="${i}"><b>${esc(f.name)}</b><small>${esc(foodLine(f))}</small></button><button type="button" class="favtog" data-act="favtog" data-i="${i}" aria-pressed="${!!f.fav}" aria-label="${esc(tx("{name} als Favorit", {name: f.name}))}"><span aria-hidden="true">${f.fav ? "★" : "☆"}</span></button></li>`;
   let off = "";
   if (ui.foffState === "loading") off = `<p class="meta" role="status">${tx("Suche bei Open Food Facts …")}</p>`;
   else if (ui.foffState === "error") off = `<p class="err" role="alert">${tx("Open Food Facts antwortet gerade nicht. Die Online-Suche erlaubt nur wenige Anfragen pro Minute. Versuch es gleich nochmal, scanne den Barcode oder leg das Lebensmittel selbst an.")}</p>`;
-  else if (ui.foff) {
+  else if (ui.foff && q) {
     const base = ui.fcands.length;
     ui.fcands.push(...ui.foff);
     off = `<h3 class="meta" style="margin:12px 0 6px">${txn(ui.foff.length, "Open Food Facts: {n} Treffer", "Open Food Facts: {n} Treffer")}</h3>${ui.foff.length ? `<ul class="plist">${ui.foff.map((f, i) => item(f, base + i)).join("")}</ul>` : ""}`;
   }
-  box.innerHTML = `
-    ${favs.length ? `<h3 class="meta" style="margin:0 0 6px">${tx("Favoriten")}</h3><ul class="plist">${favs.map(item).join("")}</ul>` : ""}
-    ${list.length ? `<h3 class="meta" style="margin:${favs.length ? "12px" : "0"} 0 6px">${q ? tx("Deine Lebensmittel") : tx("Zuletzt verwendet")}</h3><ul class="plist">${list.map((f, i) => item(f, favs.length + i)).join("")}</ul>`
-      : favs.length ? "" : `<p class="meta">${q ? tx("Keine eigenen Treffer.") : tx("Noch keine eigenen Lebensmittel. Scanne einen Barcode, suche online oder leg eins an.")}</p>`}
+  const list = ui.fcands.slice(0, ui.fcands.length - (ui.foff && q ? ui.foff.length : 0));
+  let main;
+  if (q) main = list.length ? `<h3 class="meta" style="margin:0 0 6px">${tx("Deine Lebensmittel")}</h3><ul class="plist">${list.map(item).join("")}</ul>` : `<p class="meta">${tx("Keine eigenen Treffer.")}</p>`;
+  else if (tab === "fav") main = `${list.length ? `<ul class="plist">${list.map(item).join("")}</ul>` : `<p class="meta">${tx("Noch keine Favoriten. Tippe bei einem Lebensmittel auf den Stern oder leg hier einen an.")}</p>`}
+    <button class="btn" data-act="newfav" style="margin-bottom:12px">+ ${tx("Favorit anlegen")}</button>`;
+  else main = list.length ? `<ul class="plist">${list.map(item).join("")}</ul>` : `<p class="meta">${tx("Noch keine eigenen Lebensmittel. Scanne einen Barcode, suche online oder leg eins an.")}</p>`;
+  const seg = q ? "" : `<div class="seg" role="group" aria-label="${tx("Liste")}" style="margin-bottom:10px">
+      <button type="button" data-act="ftab" data-v="recent" aria-pressed="${tab === "recent"}">${tx("Zuletzt")}</button>
+      <button type="button" data-act="ftab" data-v="fav" aria-pressed="${tab === "fav"}">${tx("Favoriten")}${favs.length ? ` (${favs.length})` : ""}</button></div>`;
+  box.innerHTML = `${seg}${main}
     ${q.length >= 3 && !ui.foff && ui.foffState !== "loading" ? `<button class="btn" data-act="offsearch" style="margin-bottom:12px">${tx("„{q}“ online suchen", {q: esc(ui.fq.trim())})}</button>` : ""}
     ${off}`;
 }
@@ -1989,7 +1997,7 @@ function saveAmount() {
 
 /* ---------- Eigenes Lebensmittel ---------- */
 function openFoodForm(pre = {}, note = "") {
-  ui.fentry = null;
+  ui.fentry = null; ui.fnewfav = false;
   ui.fedit = pre.id && D().foods[pre.id] ? pre.id : null; ui.fwarned = false; ui.fbarcode = pre.barcode || "";
   const v = k => pre.per100 && pre.per100[k] != null ? fmt(Math.round(pre.per100[k] * 10) / 10) : "";
   const fld = (id, label, val) => `<label class="field">${label} <input id="${id}" inputmode="decimal" autocomplete="off" value="${val}"></label>`;
@@ -2002,6 +2010,7 @@ function openFoodForm(pre = {}, note = "") {
     <div class="pair">${fld("fn-kcal", tx("Energie (kcal)"), v("kcal"))}${fld("fn-p", tx("Protein (g)"), v("p"))}</div>
     <div class="pair">${fld("fn-c", tx("Kohlenhydrate (g)"), v("c"))}${fld("fn-f", tx("Fett (g)"), v("f"))}</div>
     ${fld("fn-serv", tx("Portion in g (optional)"), pre.serving ? fmt(pre.serving) : "")}
+    <label class="checkrow"><input type="checkbox" id="fn-fav" ${pre.fav || ui.fnewfav ? "checked" : ""}> ${tx("Als Favorit merken")}</label>
     ${ui.fbarcode ? `<p class="meta">${tx("Barcode: {code}", {code: esc(ui.fbarcode)})}</p>` : ""}
     <div class="dlg-actions"><button class="btn" data-act="close">${tx("Abbrechen")}</button><button class="btn primary" data-act="foodsave">${tx("Speichern")}</button></div>
     ${ui.fedit ? `<button class="btn destructive" data-act="fooddel" style="margin-top:10px">${tx("Lebensmittel löschen")}</button>` : ""}`, "#fn-name");
@@ -2018,8 +2027,10 @@ function saveFood() {
     ui.fwarned = true;
     return dlgError(tx("Aus den Makros ergeben sich etwa {n} kcal, eingetragen sind {m}. Tippfehler? Zum Speichern trotzdem nochmal tippen.", {n: r0(calc), m: r0(per100.kcal)}));
   }
-  const food = {id: ui.fedit || "f_" + St.uid(), name, brand: $("#fn-brand").value.trim(), barcode: ui.fbarcode, per100, serving: num($("#fn-serv").value), source: "own"};
+  const food = {id: ui.fedit || "f_" + St.uid(), name, brand: $("#fn-brand").value.trim(), barcode: ui.fbarcode, per100, serving: num($("#fn-serv").value), source: "own", ...($("#fn-fav").checked ? {fav: true} : {})};
   D().foods[food.id] = food; persist(); say(tx("{name} gespeichert.", {name}));
+  // Favorit vorab angelegt: zurück zur Favoritenliste, nichts eintragen
+  if (ui.fnewfav) { ui.fnewfav = false; ui.ftab = "fav"; openFoodAdd(ui.fmeal || "snack"); return; }
   // Kam die Bearbeitung aus einem Tagebuch-Eintrag, wird genau dieser Eintrag korrigiert statt ein zweiter angelegt.
   openAmount(food, ui.fentry || undefined); ui.fentry = null;
 }
@@ -2190,6 +2201,17 @@ Object.assign(A, {
     toast(tx("{name} gelöscht.", {name: e.name}), () => { St.restore(snap); rerender(); });
   },
   pickfood: t => openAmount(ui.fcands[+t.dataset.i]),
+  ftab: t => { ui.ftab = t.dataset.v; renderFoodResults(); const b = $(`#fres [data-act="ftab"][data-v="${t.dataset.v}"]`); if (b) b.focus(); },
+  favtog: t => {
+    const i = +t.dataset.i, food = ui.fcands[i]; if (!food) return;
+    if (!food.id) food.id = "f_" + St.uid();
+    if (!D().foods[food.id]) D().foods[food.id] = {...food};       // Online-Treffer als eigenes Lebensmittel merken
+    const f = D().foods[food.id]; if (f.fav) delete f.fav; else f.fav = true; food.fav = f.fav; persist();
+    say(f.fav ? tx("{name} ist jetzt Favorit.", {name: f.name}) : tx("{name} ist kein Favorit mehr.", {name: f.name}));
+    renderFoodResults();
+    const b = $(`#fres [data-act="favtog"][data-i="${i}"]`) || $(`#fres [data-act="ftab"][aria-pressed="true"]`); if (b) b.focus();
+  },
+  newfav: () => { openFoodForm({name: (ui.fq || "").trim()}); ui.fnewfav = true; const c = $("#fn-fav"); if (c) c.checked = true; },
   fgset: t => { $("#fgrams").value = fmt(+t.dataset.g); syncPort(); updatePreview(); },
   ffav: t => {
     const food = ui.famount.food;
