@@ -18,7 +18,7 @@ const iB = (title, html) => { INFOS[title] = html; return `<button type="button"
 const iL = (title, html) => { INFOS[title] = html; return `<button type="button" class="ilink" data-act="info" data-t="${esc(title)}" aria-haspopup="dialog">${ICO}<span>${esc(title)}</span></button>`; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const D = () => St.S;
-export const APP_VERSION = "0.11.8";
+export const APP_VERSION = "0.11.9";
 const ui = {day: null, eday: 0, summary: false, key: "", kg: 0, reps: 8, rir: null, draft: null, draftNew: false, pq: "", pm: "", kit: "", exq: "", histEx: ""};
 const fmt = St.fmt;
 const scheme = sl => `${sl.sets}×${sl.min}–${sl.max}${St.ex(sl.exId).unit === "s" ? " s" : ""}`;
@@ -1885,12 +1885,13 @@ function adaptCard() {
   const cur = adj ? adj.tdee : formula.steps.tdee, diff = a.tdee - cur;
   const odd = a.tdee < formula.steps.bmr || a.tdee > formula.steps.bmr * 2.6;
   const trend = tx("{d} kg pro Woche", {d: `${a.slopeWeek > 0 ? "+" : a.slopeWeek < 0 ? "−" : "±"}${fmt(Math.abs(a.slopeWeek))}`});
-  return `<section class="card adapt" aria-labelledby="ad-h"><h2 id="ad-h" class="eyebrow" style="margin:0 0 4px">${tx("Dein echter Verbrauch")} ${iB(tx("Dein echter Verbrauch"), tx("Aus {n} eingetragenen Tagen: im Schnitt {kcal} kcal gegessen, Gewichtstrend {trend}. Daraus errechnet SATZ, was du wirklich verbrauchst.", {n: a.logged, kcal: r0(a.intake), trend}))}</h2>
+  return `<section class="card adapt" aria-labelledby="ad-h"><h2 id="ad-h" class="eyebrow" style="margin:0 0 4px">${tx("Dein echter Verbrauch")} ${iB(tx("Dein echter Verbrauch"), tx("Aus {n} eingetragenen Tagen: im Schnitt {kcal} kcal gegessen, Gewichtstrend {trend}. Daraus errechnet SATZ, was du wirklich verbrauchst.", {n: a.full, kcal: r0(a.intake), trend}) + (a.skipped ? " " + txn(a.skipped, "{n} Tag wirkte unvollständig eingetragen und zählt nicht mit.", "{n} Tage wirkten unvollständig eingetragen und zählen nicht mit.") : ""))}</h2>
     <p class="kcal" style="margin:0"><span class="v">${tx("ca.")} ${r0(a.tdee)}<span class="meta" style="font-size:1rem;font-weight:500"> kcal</span></span><span class="r">${tx("Formel: {n}", {n: r0(formula.steps.tdee)})}</span></p>
+    ${a.skipped ? `<p class="meta" style="margin:0">${txn(a.skipped, "{n} unvollständiger Tag nicht gezählt.", "{n} unvollständige Tage nicht gezählt.")}</p>` : ""}
     ${odd ? `<p class="note">${a.tdee < formula.steps.bmr ? tx("Der Wert liegt unter deinem Grundumsatz.") : tx("Der Wert liegt ungewöhnlich hoch.")} ${tx("Meist fehlen Einträge oder das Gewicht schwankt stark. SATZ schlägt deshalb nichts vor.")}</p>`
       : Math.abs(diff) < 100 ? `<p class="meta">${adj ? tx("Dein Ziel nutzt diesen Wert bereits.") : tx("Passt zur Formel. Kein Anpassen nötig.")}</p>`
       : `<p>${tx("Neues Tagesziel: <b>{n} kcal</b> statt {m} ({d} kcal Verbrauch).", {n: r0(next.kcal), m: r0(targets().kcal), d: (diff > 0 ? "+" : "−") + r0(Math.abs(diff))})}</p>
-        <div class="row-btns"><button class="btn small primary" data-act="adapt" data-v="${a.tdee}" data-n="${a.logged}">${tx("Übernehmen")}</button><button class="btn small" data-act="goals" aria-haspopup="dialog">${tx("Rechnung ansehen")}</button></div>`}
+        <div class="row-btns"><button class="btn small primary" data-act="adapt" data-v="${a.tdee}" data-n="${a.full}">${tx("Übernehmen")}</button><button class="btn small" data-act="goals" aria-haspopup="dialog">${tx("Rechnung ansehen")}</button></div>`}
   </section>`;
 }
 

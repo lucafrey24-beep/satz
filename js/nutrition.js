@@ -87,8 +87,11 @@ export function computeTargets(p, kg) {
    Die Gewichtsänderung kommt aus der Trendlinie (lineare Regression) aller Wiegungen im Zeitraum,
    damit einzelne Wasserschwankungen kaum ins Gewicht fallen. 7700 kcal/kg ist eine Näherung (Hall 2008).
    Zufuhr: nur Tage mit Einträgen zählen. Wer nicht alles einträgt, bekommt einen zu niedrigen Wert,
-   darum braucht SATZ mindestens 14 Tage und 80 % eingetragene Tage, sonst gibt es keinen Vorschlag. */
-export const ADAPT = {minDays: 14, maxDays: 28, minLogged: 0.8, minWeighins: 5};
+   darum braucht SATZ mindestens 14 Tage und 80 % eingetragene Tage, sonst gibt es keinen Vorschlag.
+   Halb eingetragene Tage (nur Frühstück o. Ä.) drücken den Schnitt und damit den Verbrauch. Ein Tag zählt darum nur,
+   wenn er mindestens die Hälfte eines typischen vollen Tages erreicht (oberes Quartil aller eingetragenen Tage); mindestens 10 Tage müssen übrig bleiben.
+   Echte Fastentage fallen dabei auch heraus, das verschiebt den Wert leicht nach oben (sichere Seite beim Abnehmen). */
+export const ADAPT = {minDays: 14, maxDays: 28, minLogged: 0.8, minWeighins: 5, partial: 0.5, minFull: 10};
 export function adaptiveTdee(food, weights, todayKey) {
   const DAY = 864e5, t0 = new Date(todayKey + "T12:00:00");
   const k = d => new Date(d + "T12:00:00");
@@ -106,9 +109,13 @@ export function adaptiveTdee(food, weights, todayKey) {
   const xs = ws.map(w => (k(w.date) - start) / DAY), ys = ws.map(w => w.kg), n = xs.length;
   const mx = xs.reduce((a, b) => a + b) / n, my = ys.reduce((a, b) => a + b) / n;
   const slope = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0);   // kg pro Tag
-  const intake = days.reduce((a, d) => a + byDay[d], 0) / logged;
+  // Bezug: oberes Quartil statt Median, damit auch viele halbe Tage den Maßstab nicht nach unten ziehen
+  const sorted = days.map(d => byDay[d]).sort((a, b) => a - b), ref = sorted[Math.floor((sorted.length - 1) * 0.75)];
+  const full = days.filter(d => byDay[d] >= ref * ADAPT.partial), skipped = logged - full.length;
+  if (full.length < ADAPT.minFull) return {...status, skipped, ok: false, need: tx("{n} Tage wirken unvollständig eingetragen (weniger als die Hälfte eines normalen Tages). Trag ganze Tage ein, damit SATZ rechnen kann.", {n: skipped})};
+  const intake = full.reduce((a, d) => a + byDay[d], 0) / full.length;
   const tdee = Math.round((intake - slope * KCAL_PER_KG) / 10) * 10;
-  return {...status, ok: true, intake: Math.round(intake), slopeWeek: Math.round(slope * 7 * 100) / 100, tdee};
+  return {...status, ok: true, skipped, full: full.length, intake: Math.round(intake), slopeWeek: Math.round(slope * 7 * 100) / 100, tdee};
 }
 
 export function activeTargets(p, kg) {
