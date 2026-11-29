@@ -141,16 +141,23 @@ export function fixKcal(kcal, m) {
   if (kcal > 900) return at > 0 && at <= 900 ? Math.round(at) : null;
   return kcal;
 }
+/* Fehlende Makros nicht still als 0 übernehmen: Das Produkt bekommt „missing“ (Liste der fehlenden Felder),
+   die App leitet es dann ins Formular zum Ergänzen von der Verpackung. */
+export const MACRO_FIELDS = [["p", "proteins_100g"], ["c", "carbohydrates_100g"], ["f", "fat_100g"]];
+const has = v => v !== undefined && v !== null && v !== "" && isFinite(+v);
 function fromOff(p) {
   const n = p.nutriments || {};
-  let kcal = n["energy-kcal_100g"] ?? (n["energy_100g"] != null ? n["energy_100g"] / 4.184 : null);
-  if (kcal == null) return null;
-  const m = {p: +(n.proteins_100g || 0), c: +(n.carbohydrates_100g || 0), f: +(n.fat_100g || 0)};
-  kcal = fixKcal(+kcal, m);
-  if (kcal == null) return null;
+  let kcal = has(n["energy-kcal_100g"]) ? +n["energy-kcal_100g"] : has(n["energy_100g"]) ? n["energy_100g"] / 4.184 : null;
+  const missing = MACRO_FIELDS.filter(([, k]) => !has(n[k])).map(([m]) => m);
+  if (kcal == null) missing.unshift("kcal");
+  const m = {p: has(n.proteins_100g) ? +n.proteins_100g : null, c: has(n.carbohydrates_100g) ? +n.carbohydrates_100g : null, f: has(n.fat_100g) ? +n.fat_100g : null};
+  // kJ-Korrektur braucht alle Makros; fehlt eins, prüft SATZ nur die harte Obergrenze
+  if (kcal != null) kcal = missing.length ? (kcal > 900 ? null : Math.round(kcal)) : fixKcal(kcal, m);
+  if (kcal == null && !missing.includes("kcal")) missing.unshift("kcal");
+  if (missing.length === 4) return null;
   return {name: p["product_name_" + lang()] || p.product_name_de || p.product_name || tx("Unbenanntes Produkt"), brand: (p.brands || "").split(",")[0].trim(), barcode: p.code || "",
     per100: {kcal, ...m},
-    serving: +p.serving_quantity || 0, source: "off"};
+    serving: +p.serving_quantity || 0, source: "off", ...(missing.length ? {missing} : {})};
 }
 const FIELDS = "code,product_name,product_name_de,product_name_en,brands,nutriments,serving_quantity";
 export async function offProduct(code) {

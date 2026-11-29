@@ -18,7 +18,7 @@ const iB = (title, html) => { INFOS[title] = html; return `<button type="button"
 const iL = (title, html) => { INFOS[title] = html; return `<button type="button" class="ilink" data-act="info" data-t="${esc(title)}" aria-haspopup="dialog">${ICO}<span>${esc(title)}</span></button>`; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const D = () => St.S;
-export const APP_VERSION = "0.11.7";
+export const APP_VERSION = "0.11.8";
 const ui = {day: null, eday: 0, summary: false, key: "", kg: 0, reps: 8, rir: null, draft: null, draftNew: false, pq: "", pm: "", kit: "", exq: "", histEx: ""};
 const fmt = St.fmt;
 const scheme = sl => `${sl.sets}×${sl.min}–${sl.max}${St.ex(sl.exId).unit === "s" ? " s" : ""}`;
@@ -1821,7 +1821,18 @@ const ACCENTS = [["gruen", "Grün", "#00703A", "#00C46A"], ["petrol", "Petrol", 
 const isDark = () => { const s = D().settings; return s.theme === "dark" || (s.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches); };
 const targets = () => N.activeTargets(D().profile, St.currentWeight());
 const mealName = id => tx((N.MEALS.find(m => m[0] === id) || ["", ""])[1]);
-const foodLine = f => [f.brand, `${r0(f.per100.kcal)} kcal / 100 g`].filter(Boolean).join(" · ");
+const foodLine = f => [f.brand, f.per100.kcal != null ? `${r0(f.per100.kcal)} kcal / 100 g` : "", f.missing ? tx("Werte unvollständig") : ""].filter(Boolean).join(" · ");
+const MACRO_LABEL = {kcal: () => tx("Energie"), p: () => tx("Protein"), c: () => tx("Kohlenhydrate"), f: () => tx("Fett")};
+// Unvollständiger Online-Treffer: ins Formular mit allem, was bekannt ist, die Lücken bleiben leer
+function completeOff(food, fav) {
+  const list = food.missing.map(k => MACRO_LABEL[k]()).join(", ");
+  const {missing, ...pre} = food;
+  openFoodForm({...pre, ...(fav ? {fav: true} : {})}, tx("Bei Open Food Facts fehlt für dieses Produkt: {list}. Bitte ergänze die Werte von der Verpackung, sonst rechnet SATZ mit falschen Zahlen.", {list}));
+  if (fav) ui.fnewfav = true;
+  ui.fmissing = food.missing;
+  const first = $("#fn-" + food.missing[0]); if (first) first.focus();
+}
+const pickFood = (food, fav) => food.missing ? completeOff(food, fav) : openAmount(food);
 
 /* ============ Ernährung: Ansicht ============ */
 const prevMeal = id => D().food.filter(e => e.date === shiftDay(ui.fday || dkey(), -1) && e.meal === id).length;
@@ -1997,7 +2008,7 @@ function saveAmount() {
 
 /* ---------- Eigenes Lebensmittel ---------- */
 function openFoodForm(pre = {}, note = "") {
-  ui.fentry = null; ui.fnewfav = false;
+  ui.fentry = null; ui.fnewfav = false; ui.fmissing = null;
   ui.fedit = pre.id && D().foods[pre.id] ? pre.id : null; ui.fwarned = false; ui.fbarcode = pre.barcode || "";
   const v = k => pre.per100 && pre.per100[k] != null ? fmt(Math.round(pre.per100[k] * 10) / 10) : "";
   const fld = (id, label, val) => `<label class="field">${label} <input id="${id}" inputmode="decimal" autocomplete="off" value="${val}"></label>`;
@@ -2018,6 +2029,9 @@ function openFoodForm(pre = {}, note = "") {
 function saveFood() {
   const name = $("#fn-name").value.trim();
   if (!name) return dlgError(tx("Bitte gib dem Lebensmittel einen Namen."));
+  // Felder, die bei Open Food Facts fehlten, dürfen nicht leer bleiben (leer hieße still 0)
+  const empty = (ui.fmissing || []).filter(k => !$("#fn-" + k).value.trim());
+  if (empty.length) { $("#fn-" + empty[0]).focus(); return dlgError(tx("Bitte trag {list} ein, notfalls 0, wenn nichts davon enthalten ist.", {list: empty.map(k => MACRO_LABEL[k]()).join(", ")})); }
   const per100 = {kcal: num($("#fn-kcal").value), p: num($("#fn-p").value), c: num($("#fn-c").value), f: num($("#fn-f").value)};
   if (per100.kcal <= 0 || per100.kcal > 900) return dlgError(tx("Energie pro 100 g muss zwischen 1 und 900 kcal liegen (reines Fett hat etwa 900)."));
   if (per100.p + per100.c + per100.f > 100) return dlgError(tx("Protein, Kohlenhydrate und Fett ergeben zusammen mehr als 100 g pro 100 g. Bitte prüfen."));
@@ -2153,7 +2167,7 @@ async function lookupBarcode(code) {
   try {
     const p = await N.offProduct(code);
     if (!dlg.open) return;
-    if (p) openAmount(p);
+    if (p) pickFood(p);
     else openFoodForm({barcode: code}, tx("Barcode {code} ist bei Open Food Facts nicht eingetragen. Leg das Lebensmittel mit den Werten von der Verpackung an. Beim nächsten Scan findet SATZ es dann.", {code}));
   } catch (e) {
     openFoodForm({barcode: code}, tx("Open Food Facts ist gerade nicht erreichbar. Trag die Werte von der Verpackung ein."));
@@ -2200,10 +2214,11 @@ Object.assign(A, {
     D().food = D().food.filter(x => x.id !== e.id); persist(); opener = null; closeDialog(); rerender(); view.querySelector("h1").focus();
     toast(tx("{name} gelöscht.", {name: e.name}), () => { St.restore(snap); rerender(); });
   },
-  pickfood: t => openAmount(ui.fcands[+t.dataset.i]),
+  pickfood: t => pickFood(ui.fcands[+t.dataset.i]),
   ftab: t => { ui.ftab = t.dataset.v; renderFoodResults(); const b = $(`#fres [data-act="ftab"][data-v="${t.dataset.v}"]`); if (b) b.focus(); },
   favtog: t => {
     const i = +t.dataset.i, food = ui.fcands[i]; if (!food) return;
+    if (food.missing) return completeOff(food, true);
     if (!food.id) food.id = "f_" + St.uid();
     if (!D().foods[food.id]) D().foods[food.id] = {...food};       // Online-Treffer als eigenes Lebensmittel merken
     const f = D().foods[food.id]; if (f.fav) delete f.fav; else f.fav = true; food.fav = f.fav; persist();
