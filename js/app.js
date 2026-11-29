@@ -1898,7 +1898,7 @@ function adaptCard() {
 function openFoodAdd(meal) {
   ui.fmeal = meal; ui.fq = ""; ui.foff = null; ui.foffState = ""; ui.fnewfav = false;
   openDialog(`<h2 id="dlg-h">${esc(tx("{meal}: hinzufügen", {meal: mealName(meal)}))}</h2>
-    <div class="row-btns" style="margin:0 0 16px"><button class="btn small primary" data-act="scan">${tx("Barcode scannen")}</button><button class="btn small" data-act="newfood">${tx("Neues Lebensmittel")}</button><button class="btn small" data-act="fquick" aria-haspopup="dialog">${tx("Nur kcal")}</button></div>
+    <div class="row-btns" style="margin:0 0 16px"><button class="btn small primary" data-act="scan">${tx("Barcode scannen")}</button><button class="btn small" data-act="newfood">${tx("Neues Lebensmittel")}</button><button class="btn small" data-act="label" aria-haspopup="dialog">${tx("Nährwerte scannen")}</button><button class="btn small" data-act="fquick" aria-haspopup="dialog">${tx("Nur kcal")}</button></div>
     <label class="field">${tx("Suchen")} <input id="fq" type="search" data-on="fq" autocomplete="off" enterkeyhint="search"></label>
     <div id="fres"></div>
     <button class="btn" data-act="close">${tx("Abbrechen")}</button>`, "#fq");
@@ -2015,6 +2015,7 @@ function openFoodForm(pre = {}, note = "") {
   openDialog(`<h2 id="dlg-h">${ui.fedit ? tx("Lebensmittel bearbeiten") : tx("Neues Lebensmittel")}</h2>
     ${note ? `<p class="note">${esc(note)}</p>` : ""}
     <p class="err" role="alert" hidden></p>
+    <button type="button" class="btn small" data-act="label" style="margin:0 0 12px">${tx("Nährwerte scannen")}</button>
     <label class="field">${tx("Name")} <input id="fn-name" autocomplete="off" value="${esc(pre.name || "")}"></label>
     <label class="field">${tx("Marke")} <small style="display:inline">${tx("(optional)")}</small><input id="fn-brand" autocomplete="off" value="${esc(pre.brand || "")}"></label>
     <p class="meta" style="margin:-4px 0 10px">${tx("Nährwerte pro 100 g, wie auf der Verpackung")}</p>
@@ -2047,6 +2048,42 @@ function saveFood() {
   if (ui.fnewfav) { ui.fnewfav = false; ui.ftab = "fav"; openFoodAdd(ui.fmeal || "snack"); return; }
   // Kam die Bearbeitung aus einem Tagebuch-Eintrag, wird genau dieser Eintrag korrigiert statt ein zweiter angelegt.
   openAmount(food, ui.fentry || undefined); ui.fentry = null;
+}
+
+/* ---------- Nährwerttabelle scannen ----------
+   Kein eigenes Foto-OCR: iOS bietet in jedem Textfeld „Text scannen“ (Apples Texterkennung, auf dem Gerät).
+   SATZ liest aus dem Text die Werte pro 100 g (N.parseLabel) und füllt damit das Formular. Gespeichert wird erst dort. */
+function formState() {
+  if (!$("#fn-name")) return null;
+  const v = id => $(id).value.trim(), n = id => v(id) === "" ? null : num(v(id));
+  return {id: ui.fedit || undefined, name: v("#fn-name"), brand: v("#fn-brand"), barcode: ui.fbarcode, serving: num(v("#fn-serv")), fav: $("#fn-fav").checked,
+    per100: {kcal: n("#fn-kcal"), p: n("#fn-p"), c: n("#fn-c"), f: n("#fn-f")}};
+}
+function openLabel() {
+  // Kommt der Aufruf aus dem Formular, bleiben Name, Marke, Barcode, Portion und Bearbeitungsziel erhalten
+  ui.flabel = {pre: formState() || {}, fentry: ui.fentry, fnewfav: ui.fnewfav, fmissing: ui.fmissing};
+  openDialog(`<h2 id="dlg-h">${tx("Nährwerte scannen")}</h2>
+    <ol class="steps"><li>${tx("Tippe ins Feld unten.")}</li><li>${tx("Wähle „Text scannen“ (Kamerasymbol über der Tastatur oder im Menü beim Tippen ins Feld).")}</li><li>${tx("Halte die Kamera auf die Nährwerttabelle und tippe auf „Einsetzen“.")}</li></ol>
+    <p class="err" role="alert" hidden></p>
+    <label class="field">${tx("Text der Nährwerttabelle")} <textarea id="lbl-txt" rows="7" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${tx("z. B. Brennwert 1555 kJ / 370 kcal, Fett 7 g …")}"></textarea></label>
+    <p class="meta">${tx("SATZ nimmt jeweils die erste Zahl, also die Spalte „pro 100 g“. Zeilen mit „davon“ zählen nicht. Du prüfst alles im nächsten Schritt.")}</p>
+    <div class="dlg-actions"><button class="btn" data-act="labelback">${tx("Abbrechen")}</button><button class="btn primary" data-act="labelparse">${tx("Werte übernehmen")}</button></div>`, "#lbl-txt");
+}
+function applyLabel() {
+  const r = N.parseLabel($("#lbl-txt").value);
+  if (!r.found) return dlgError(tx("Keine Nährwerte erkannt. Scanne die ganze Tabelle mit den Wörtern Brennwert, Fett, Kohlenhydrate und Eiweiß."));
+  const {pre, fentry, fnewfav} = ui.flabel || {pre: {}};
+  const per100 = {...(pre.per100 || {})};
+  ["kcal", "p", "c", "f"].forEach(k => { if (r.per100[k] != null) per100[k] = r.per100[k]; });
+  const missing = ["kcal", "p", "c", "f"].filter(k => per100[k] == null);
+  const parts = [tx("Aus der Tabelle gelesen. Vergleiche jede Zahl mit der Packung, bevor du speicherst.")];
+  if (missing.length) parts.push(tx("Nicht erkannt: {list}. Bitte selbst eintragen.", {list: missing.map(k => MACRO_LABEL[k]()).join(", ")}));
+  if (r.ml) parts.push(tx("Die Werte gelten pro 100 ml. SATZ rechnet sie wie 100 g."));
+  parts.push(tx("Trag unter „Portion“ die Packungs- oder Portionsgröße ein, dann kannst du in Portionen eintragen."));
+  openFoodForm({...pre, per100}, parts.join(" "));
+  ui.fentry = fentry || null; ui.fnewfav = !!fnewfav; ui.fmissing = missing.length ? missing : null; ui.flabel = null;
+  const focus = missing.length ? "#fn-" + missing[0] : !pre.name ? "#fn-name" : "#fn-serv";
+  const el = $(focus); if (el) el.focus();
 }
 
 /* ---------- Ziele & Quellen ---------- */
@@ -2247,6 +2284,9 @@ Object.assign(A, {
   quicksave: () => saveQuick(),
   amountsave: () => saveAmount(),
   newfood: () => openFoodForm({name: (ui.fq || "").trim()}),
+  label: () => openLabel(),
+  labelparse: () => applyLabel(),
+  labelback: () => { const l = ui.flabel; ui.flabel = null; if (l && l.pre && l.pre.name !== undefined) { openFoodForm(l.pre); ui.fentry = l.fentry || null; ui.fnewfav = !!l.fnewfav; ui.fmissing = l.fmissing || null; } else openFoodAdd(ui.fmeal || "snack"); },
   foodedit: () => { const en = ui.famount.entry; openFoodForm(D().foods[ui.famount.food.id]); ui.fentry = en || null; },
   foodsave: () => saveFood(),
   fooddel: () => {

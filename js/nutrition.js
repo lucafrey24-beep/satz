@@ -172,3 +172,36 @@ export async function offSearch(q) {
   const j = await r.json();
   return (j.products || []).map(fromOff).filter(Boolean);
 }
+
+/* ---------- Nährwerttabelle als Text lesen ----------
+   Der Text kommt aus der iOS-Funktion „Text scannen“ (oder eingetippt). Regeln:
+   - Energie: erste Zahl vor „kcal“; fehlt kcal, erste Zahl vor „kJ“ ÷ 4,184.
+   - Fett, Kohlenhydrate, Eiweiß: erste Zahl nach dem Stichwort. „davon …“-Zeilen (gesättigte Fettsäuren, Zucker)
+     kommen in Tabellen nach der Hauptzeile und zählen nicht, weil immer das erste Vorkommen gilt.
+   - Bei zwei Spalten (pro 100 g | pro Portion) steht die 100-g-Spalte fast immer zuerst, darum die erste Zahl.
+   - „<0,5 g“ wird als 0,5 gelesen (Obergrenze, auf der sicheren Seite).
+   Das Ergebnis landet nie direkt im Speicher, sondern im Formular zum Prüfen. */
+const NUM = String.raw`(\d+(?:[.,]\d+)?)`;
+// Wortgrenzen über Buchstaben-Klassen, weil \b bei „ß“ und Umlauten nicht greift
+const W = (alts) => new RegExp(String.raw`(?<!\p{L})(?:${alts})(?!\p{L})`, "iu");
+const LABEL_RX = {
+  f: W("fett|fat|lipides?"),
+  c: W("kohlenhydrate?|carbohydrates?|glucides?"),
+  p: W("eiwei(?:ß|ss)|proteine?s?|prot[eé]ines?"),
+};
+const toNum = s => +s.replace(",", ".");
+export function parseLabel(text) {
+  const t = String(text || "").replace(/ /g, " ").replace(/(\d)\s+([.,])\s*(\d)/g, "$1$2$3");
+  const out = {kcal: null, p: null, c: null, f: null};
+  let m = t.match(new RegExp(NUM + String.raw`\s*kcal`, "i"));
+  if (m) out.kcal = Math.round(toNum(m[1]));
+  else if ((m = t.match(new RegExp(NUM + String.raw`\s*kj`, "i")))) out.kcal = Math.round(toNum(m[1]) / 4.184);
+  for (const [k, rx] of Object.entries(LABEL_RX)) {
+    const i = t.search(rx); if (i < 0) continue;
+    const after = t.slice(i).replace(rx, "").slice(0, 60);
+    const n = after.match(new RegExp(String.raw`^[^\d\n]{0,25}?<?\s*` + NUM));
+    if (n) out[k] = toNum(n[1]);
+  }
+  const missing = ["kcal", "p", "c", "f"].filter(k => out[k] == null);
+  return {per100: out, missing, ml: /100\s*ml/i.test(t), found: 4 - missing.length};
+}
