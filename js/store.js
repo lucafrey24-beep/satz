@@ -39,6 +39,8 @@ export function restoreUpdateBackup(key) {
 function keepLang(d) {
   const cur = S && S.settings && S.settings.lang;
   if (d && d.settings && !d.settings.lang && cur) d.settings.lang = cur;
+  // Ebenso die gesehene Einführung (ab 0.12.0): Eine ältere Sicherung soll sie nicht wieder auslösen
+  if (d && d.settings && !d.settings.tourDone && S && S.settings && S.settings.tourDone) d.settings.tourDone = true;
   return d;
 }
 export function load(appVersion) {
@@ -597,6 +599,7 @@ export function sanitizeImport(d) {
     accent: ["graphit", "gruen", "kobalt", "signal", "petrol", "violett", "beere", "kupfer", "ocker"].includes(s.accent) ? s.accent : "gruen", accentSet: true,
     ...(s.lastBackup ? {lastBackup: iso(s.lastBackup, "Sicherung")} : {}),
     ...(s.onboarded ? {onboarded: true} : {}),
+    ...(s.tourDone ? {tourDone: true} : {}),
     ...(Array.isArray(s.trainDays) ? {trainDays: [...new Set(s.trainDays.filter(v => Number.isInteger(v) && v >= 0 && v <= 6))].sort()} : {}),
     ...(s.remind && typeof s.remind === "object" ? {remind: {days: arr(s.remind.days || [], "Erinnerung").filter(v => Number.isInteger(v) && v >= 0 && v <= 6),
       time: typeof s.remind.time === "string" && /^\d{2}:\d{2}$/.test(s.remind.time) ? s.remind.time : "18:00", before: [0, 15, 30, 60].includes(s.remind.before) ? s.remind.before : 15}} : {}), ...(LANG_IDS.includes(s.lang) ? {lang: s.lang} : {})};
