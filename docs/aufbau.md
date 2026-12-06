@@ -24,7 +24,8 @@ css/app.css             Gesamtes Aussehen (Farben, Schrift, Komponenten, hell/du
 js/app.js               Bildschirme, Navigation, Bedienung (Router + alle Ansichten)
 js/store.js             Speichern, Laden, Migration, Import-Prüfung, Rechenlogik
 js/data.js              Feste Daten (Muskeln, Übungen, Vorlagen)
-js/nutrition.js         Ernährungsrechnung, Open-Food-Facts-Abfragen
+js/nutrition.js         Ernährungsrechnung, Open-Food-Facts-Abfragen, Rezepte, Wochenschnitt
+js/basis.js             74 Basis-Lebensmittel (USDA SR Legacy), offline durchsuchbar
 js/anim.js              Bewegungsabläufe als animierte SVG-Strichfiguren
 js/body3d.js            3D-Körperkarte (three.js)
 js/vendor/              Fremdbibliotheken lokal: three.js (MIT), ZXing (Apache-2.0)
@@ -241,6 +242,7 @@ Gespeicherte Trainings dürfen durch ein App-Update nie verloren gehen oder ver�
 
 - **Entlastungsrhythmus** (`store.js`: `cycleWeek`, `deloadNow`): Jeder Plan hat `cycle = {weeks, start}`. Standard 6 Wochen (5 Aufbau + 1 Entlastung), wählbar 4/5/6/8 oder aus, im Plan-Editor unter „Rhythmus“. In der Entlastungswoche halbiert `startSession` die Sätze, `suggest` schlägt ca. 90 % Last vor, das Training wird mit `deload: true` gespeichert und zählt nicht als Grundlage für die nächste Steigerung. Heute-Ansicht zeigt Woche x von n.
 - **Adaptiver Bedarf** (`nutrition.js`: `adaptiveTdee`): Energiebilanz aus 14–28 Tagen Tagebuch (mind. 80 % der Tage eingetragen; Tage unter der Hälfte des oberen Quartils gelten als unvollständig und zählen nicht, mind. 10 volle Tage) und Gewichtstrend (Regression, mind. 5 Wiegungen über 10+ Tage). Übernommen landet er in `profile.tdeeAdj` und ersetzt Grundumsatz × PAL. Karte in Ernährung (heute), Rückweg im Ziel-Dialog.
+- **Ernährung ab 0.13**: Lebensmittel und Einträge können `unit: "ml"` tragen (Werte dann pro 100 ml), `per100.fib` (Ballaststoffe) ist optional. Rezepte sind Lebensmittel mit `source: "recipe"` und `recipe: {items, portions, total}`; die Werte pro 100 g rechnet `N.recipeValues`. Basis-Lebensmittel haben ids `base_<id>` und landen beim ersten Eintragen unter den eigenen Lebensmitteln. Alle Felder sind optional, alte Daten bleiben gültig.
 - **Körpermaße** (`data.js`: `MEASURES`, Verlauf): `measures = [{date, m: {taille: 82, …}}]`, Eingabe von Hand in cm, Figur mit Messlinie und Anleitung zum fokussierten Feld, Verlauf als Liste und Diagramm, Taille ÷ Größe. Keine Fotos.
 
 ## Neu in 0.9.8

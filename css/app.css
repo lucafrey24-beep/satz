@@ -810,3 +810,16 @@ button.morerow{width:100%; border:0; background:transparent; font:inherit; text-
 .upd-v{margin:10px 0 2px; font-size:.82rem; font-weight:600; color:var(--label-2)}
 .upd .row-btns{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap}
 .upd .row-btns .btn{margin:0}
+/* Ernährung ab 0.13: Ballaststoffe, Rezept-Zutaten, Gewichtszeile */
+.fibrow{display:grid; grid-template-columns:1fr auto; align-items:center; gap:2px 12px; margin-top:12px}
+.fibrow .n{font-size:.765rem; color:var(--label-2)}
+.fibrow .g{font-size:.88rem; font-weight:600; font-variant-numeric:tabular-nums}
+.fibrow .bar,.fibrow small{grid-column:1 / -1}
+.plist li.rrow{display:flex; align-items:center; gap:8px; min-height:52px; padding-right:0}
+.rrow .rn{flex:1; min-width:0; padding:6px 0}
+.rrow .rn b{overflow-wrap:anywhere}
+.rrow .rg input{width:5.2em; min-height:44px; padding:0 8px; border:0; border-radius:8px; background:var(--fill); font:inherit; text-align:right; font-variant-numeric:tabular-nums; color:inherit}
+.rrow .ru{font-size:.88rem; color:var(--label-2); min-width:1.6em}
+.rrow .favtog{width:44px; flex:0 0 44px; min-height:52px; border:0; background:transparent; font-size:1.25rem; color:var(--label-2)}
+.linkbtn.mealrec{display:block; margin:6px 16px 0 auto; min-height:44px; font-size:.85rem; font-weight:600}
+.linkbtn.wrow{display:block; min-height:44px; margin:8px 0 -6px; padding:0; font-weight:600; text-align:left}

@@ -31,6 +31,8 @@ export const SOURCES = [
   ["WHO", "Body mass index: Untergewicht unter 18,5 kg/m²", "https://www.who.int/data/gho/data/themes/topics/topic-details/GHO/body-mass-index"],
   ["Ashwell et al. (2012)", "Waist-to-height ratio is a better screening tool than waist circumference and BMI. Obes Rev 13(3): Grenzwert 0,5", "https://pubmed.ncbi.nlm.nih.gov/22106927/"],
   ["WHO (2008)", "Waist circumference and waist–hip ratio: report of a WHO expert consultation. Messstellen Taille und Hüfte", "https://www.who.int/publications/i/item/9789241501491"],
+  ["DGE (2024)", "Referenzwerte für die Nährstoffzufuhr: Ballaststoffe mindestens 30 g pro Tag", "https://www.dge.de/wissenschaft/referenzwerte/kohlenhydrate-ballaststoffe/"],
+  ["USDA FoodData Central", "SR Legacy: Nährwerte der eingebauten Basis-Lebensmittel (Kohlenhydrate ohne Ballaststoffe gerechnet)", "https://fdc.nal.usda.gov/"],
   ["Hall (2008)", "What is the required energy deficit per unit weight loss? Int J Obes 32(3): 7700 kcal/kg nur als Näherung", "https://pubmed.ncbi.nlm.nih.gov/17848938/"],
 ];
 
@@ -124,14 +126,42 @@ export function activeTargets(p, kg) {
   return t && !t.blocked ? {...t, manual: false} : null;
 }
 
+// Ballaststoffe (fib) sind optional: alte Einträge haben keine. sumEntries zählt mit, wie viele Einträge einen Wert haben.
 export const macrosFor = (per100, grams) => ({
   kcal: per100.kcal * grams / 100, p: per100.p * grams / 100, c: per100.c * grams / 100, f: per100.f * grams / 100,
+  fib: per100.fib != null ? per100.fib * grams / 100 : null,
 });
 export function sumEntries(entries) {
-  return entries.reduce((a, e) => { const m = macrosFor(e.per100, e.grams); a.kcal += m.kcal; a.p += m.p; a.c += m.c; a.f += m.f; return a; }, {kcal: 0, p: 0, c: 0, f: 0});
+  return entries.reduce((a, e) => { const m = macrosFor(e.per100, e.grams); a.kcal += m.kcal; a.p += m.p; a.c += m.c; a.f += m.f; if (m.fib != null) { a.fib += m.fib; a.fibN++; } return a; }, {kcal: 0, p: 0, c: 0, f: 0, fib: 0, fibN: 0});
 }
-// Plausibilität: Energie aus Makros (4/4/9 kcal pro g, Atwater) gegen angegebene kcal
-export const atwater = m => m.p * 4 + m.c * 4 + m.f * 9;
+// Plausibilität: Energie aus Makros (4/4/9 kcal pro g, Atwater; Ballaststoffe 2 kcal pro g nach EU-Verordnung 1169/2011)
+export const atwater = m => m.p * 4 + m.c * 4 + m.f * 9 + (m.fib || 0) * 2;
+// Ballaststoffe: DGE-Richtwert mindestens 30 g pro Tag für Erwachsene
+export const FIBER_GOAL = 30;
+
+/* Wochenschnitt: die 7 Tage vor dem gewählten Tag (der Tag selbst ist meist noch nicht fertig).
+   Gezählt werden nur Tage mit Einträgen; wie viele das sind, steht dabei. */
+export function weekAvg(food, dayKey) {
+  const end = new Date(dayKey + "T12:00:00"), keys = [];
+  for (let i = 7; i >= 1; i--) keys.push(new Date(end - i * 864e5).toLocaleDateString("sv"));
+  const by = {}; food.forEach(e => { if (keys.includes(e.date)) (by[e.date] = by[e.date] || []).push(e); });
+  const days = Object.keys(by);
+  if (!days.length) return null;
+  const tot = days.map(d => sumEntries(by[d])).reduce((a, s) => { for (const k of ["kcal", "p", "c", "f", "fib", "fibN"]) a[k] += s[k]; return a; }, {kcal: 0, p: 0, c: 0, f: 0, fib: 0, fibN: 0});
+  const n = days.length;
+  return {days: n, from: keys[0], to: keys[6], kcal: tot.kcal / n, p: tot.p / n, c: tot.c / n, f: tot.f / n, fib: tot.fib / n, fibN: tot.fibN};
+}
+
+/* Rezept: Nährwerte pro 100 g aus den Zutaten. „total“ ist das Gewicht des fertigen Gerichts (Kochen verändert Wasser),
+   ohne Angabe die Summe der Zutaten. Eine Portion ist total ÷ portions. */
+export function recipeValues(items, total, portions) {
+  const sum = items.reduce((a, it) => { const m = macrosFor(it.per100, it.grams); a.kcal += m.kcal; a.p += m.p; a.c += m.c; a.f += m.f; if (m.fib != null) a.fib += m.fib; else a.fibMissing = true; return a; }, {kcal: 0, p: 0, c: 0, f: 0, fib: 0, fibMissing: false});
+  const raw = items.reduce((a, it) => a + it.grams, 0), t = total > 0 ? total : raw;
+  if (!t) return null;
+  const r = v => Math.round(v / t * 1000) / 10;
+  const per100 = {kcal: Math.round(sum.kcal / t * 100), p: r(sum.p), c: r(sum.c), f: r(sum.f), ...(sum.fibMissing ? {} : {fib: r(sum.fib)})};
+  return {per100, total: Math.round(t), serving: Math.round(t / Math.max(1, portions || 1)), sum};
+}
 
 export const MEALS = [["fruehstueck", "Frühstück"], ["mittag", "Mittagessen"], ["abend", "Abendessen"], ["snack", "Snacks"]];
 
@@ -162,11 +192,14 @@ function fromOff(p) {
   if (kcal != null) kcal = missing.length ? (kcal > 900 ? null : Math.round(kcal)) : fixKcal(kcal, m);
   if (kcal == null && !missing.includes("kcal")) missing.unshift("kcal");
   if (missing.length === 4) return null;
+  if (has(n.fiber_100g) && +n.fiber_100g >= 0 && +n.fiber_100g <= 100) m.fib = +n.fiber_100g;
+  // Getränke: Open Food Facts gibt Nährwerte dann pro 100 ml an
+  const ml = p.product_quantity_unit === "ml" || /\d\s*(ml|cl|l)\b/i.test(p.quantity || "");
   return {name: p["product_name_" + lang()] || p.product_name_de || p.product_name || tx("Unbenanntes Produkt"), brand: (p.brands || "").split(",")[0].trim(), barcode: p.code || "",
     per100: {kcal, ...m},
-    serving: +p.serving_quantity || 0, source: "off", ...(missing.length ? {missing} : {})};
+    serving: +p.serving_quantity || 0, source: "off", ...(ml ? {unit: "ml"} : {}), ...(missing.length ? {missing} : {})};
 }
-const FIELDS = "code,product_name,product_name_de,product_name_en,brands,nutriments,serving_quantity";
+const FIELDS = "code,product_name,product_name_de,product_name_en,brands,nutriments,serving_quantity,quantity,product_quantity_unit";
 export async function offProduct(code) {
   const r = await fetch(`${OFF}/api/v2/product/${encodeURIComponent(code)}.json?fields=${FIELDS}`);
   if (!r.ok && r.status !== 404) throw new Error("netz");
@@ -195,11 +228,12 @@ const LABEL_RX = {
   f: W("fett|fat|lipides?"),
   c: W("kohlenhydrate?|carbohydrates?|glucides?"),
   p: W("eiwei(?:ß|ss)|proteine?s?|prot[eé]ines?"),
+  fib: W("ballaststoffe|fibre|fiber|fibres alimentaires"),
 };
 const toNum = s => +s.replace(",", ".");
 export function parseLabel(text) {
   const t = String(text || "").replace(/ /g, " ").replace(/(\d)\s+([.,])\s*(\d)/g, "$1$2$3");
-  const out = {kcal: null, p: null, c: null, f: null};
+  const out = {kcal: null, p: null, c: null, f: null, fib: null};
   let m = t.match(new RegExp(NUM + String.raw`\s*kcal`, "i"));
   if (m) out.kcal = Math.round(toNum(m[1]));
   else if ((m = t.match(new RegExp(NUM + String.raw`\s*kj`, "i")))) out.kcal = Math.round(toNum(m[1]) / 4.184);
@@ -210,5 +244,6 @@ export function parseLabel(text) {
     if (n) out[k] = toNum(n[1]);
   }
   const missing = ["kcal", "p", "c", "f"].filter(k => out[k] == null);
+  if (out.fib == null) delete out.fib;
   return {per100: out, missing, ml: /100\s*ml/i.test(t), found: 4 - missing.length};
 }

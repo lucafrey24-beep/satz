@@ -17,7 +17,8 @@ Die App muss über HTTPS erreichbar sein, z. B. über GitHub Pages. Danach im Br
 - `css/app.css` – iOS-Look nach Apple Human Interface Guidelines (Systemschrift mit Dynamic Type, gruppierte Listen, schwebende Tab-Bar), hell/dunkel/erhöhter Kontrast
 - `js/data.js` – 16 Muskelgruppen (Schulter vorne/seitlich/hinten, Trapez, Unterarme, Adduktoren u. a.), 104 Übungen mit Gerät, Gerätefilter (Studio, zu Hause, Kurzhanteln, Band, ohne Gerät, Mobility) und Ausführungshinweis, 12 fertige Pläne (auch für zu Hause und Mobility) mit Trainingsziel (Kraft & Muskeln, Kraftausdauer, Athletik)
 - `js/store.js` – Speicherung, Volumen pro Muskel, doppelte Progression
-- `js/nutrition.js` – Energiebedarf (Mifflin-St Jeor × PAL), Makroziele mit Quellen, Open-Food-Facts-Abfragen
+- `js/nutrition.js` – Energiebedarf (Mifflin-St Jeor × PAL), Makroziele mit Quellen, Open-Food-Facts-Abfragen, Rezepte, Wochenschnitt
+- `js/basis.js` – Basis-Lebensmittel ohne Barcode (USDA SR Legacy)
 - `js/vendor/zxing.min.js` – Barcode-Erkennung (ZXing 0.21.3, Apache-2.0, siehe `zxing-LICENSE`), wird nur geladen, wenn der Browser keinen eigenen BarcodeDetector hat
 - `js/onboarding.js` – Einstieg für neue Nutzer: fünf Fragen, Planvorschlag aus den Vorlagen, Satzzahl passend zur Zeit
 - `js/anim.js` – selbst gezeichnete Bewegungsabläufe (SVG-Strichfiguren mit Gerät). Ähnliche Übungen teilen sich eine Vorlage, eigene Übungen bekommen die Vorlage ihres Hauptmuskels. Bei „Bewegung reduzieren“ Start- und Endposition als Standbild
