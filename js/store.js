@@ -19,6 +19,7 @@ function fresh() {
 }
 
 // Beim Laden nie stillschweigend überschreiben: Unlesbare oder fremde Daten werden vorher beiseitegelegt.
+export let updatedFrom = null; // vorherige App-Version, wenn dieser Start ein Update war (nur im Speicher)
 export let recovered = null;   // {key, reason} wenn Altdaten gesichert wurden
 // Lucas Regel: Gespeicherte Trainings überstehen jedes App-Update unverändert.
 // 1. Vor dem ersten Start einer neuen App-Version wird der komplette alte Stand als Kopie abgelegt (die letzten 3 bleiben).
@@ -54,7 +55,7 @@ export function load(appVersion) {
   }
   S = reason || !d ? fresh() : d;
   const before = d && !reason ? JSON.stringify(d.sessions) : null;
-  if (before && appVersion && d.appVersion !== appVersion) backupBeforeUpdate(raw, d.appVersion, appVersion);
+  if (before && appVersion && d.appVersion !== appVersion) { backupBeforeUpdate(raw, d.appVersion, appVersion); updatedFrom = d.appVersion || "0"; }
   migrate();
   if (before && JSON.stringify(S.sessions) !== before) S.sessions = JSON.parse(before);
   if (appVersion && S.appVersion !== appVersion) { S.appVersion = appVersion; if (before) save(); }

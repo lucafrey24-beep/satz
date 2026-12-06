@@ -6,6 +6,7 @@ import * as BELL from "./bell.js";
 import * as N from "./nutrition.js";
 import * as I from "./i18n.js";
 import * as TOUR from "./tour.js";
+import * as UPD from "./update.js";
 const tx = I.t, txn = I.tn, L = () => I.locale();
 
 /* ============ Hilfen ============ */
@@ -19,7 +20,7 @@ const iB = (title, html) => { INFOS[title] = html; return `<button type="button"
 const iL = (title, html) => { INFOS[title] = html; return `<button type="button" class="ilink" data-act="info" data-t="${esc(title)}" aria-haspopup="dialog">${ICO}<span>${esc(title)}</span></button>`; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const D = () => St.S;
-export const APP_VERSION = "0.12.0";
+export const APP_VERSION = "0.12.1";
 const ui = {day: null, eday: 0, summary: false, key: "", kg: 0, reps: 8, rir: null, draft: null, draftNew: false, pq: "", pm: "", kit: "", exq: "", histEx: ""};
 const fmt = St.fmt;
 const scheme = sl => `${sl.sets}×${sl.min}–${sl.max}${St.ex(sl.exId).unit === "s" ? " s" : ""}`;
@@ -43,11 +44,11 @@ const kitSelect = on => `<label class="field">${tx("Gerät")} <select data-on="$
 function say(t) { const a = $("#announcer"); a.textContent = ""; setTimeout(() => a.textContent = t, 60); }
 
 let toastTimer;
-function toast(msg, undo) {
+function toast(msg, undo, label) {
   const t = $("#toast");
-  t.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button type="button" id="toastUndo">${tx("Rückgängig")}</button>` : ""}`;
+  t.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button type="button" id="toastUndo">${esc(label || tx("Rückgängig"))}</button>` : ""}`;
   t.hidden = false;
-  if (undo) $("#toastUndo").onclick = () => { undo(); hideToast(); say(tx("Rückgängig gemacht.")); };
+  if (undo) $("#toastUndo").onclick = () => { undo(); hideToast(); if (!label) say(tx("Rückgängig gemacht.")); };
   clearTimeout(toastTimer);
   const hide = () => { if (t.contains(document.activeElement)) toastTimer = setTimeout(hide, 4000); else hideToast(); };
   // Mit „Rückgängig“ bleibt der Hinweis 30 s (WCAG 2.2.1: genug Zeit), sonst 6 s
@@ -139,6 +140,7 @@ function route() {
   if (h) { h.tabIndex = -1; h.focus({preventScroll: true}); }
   document.title = (h ? h.textContent.replace(/\s+/g, " ").trim() + " · " : "") + "SATZ";
   setTimeout(maybeTour, 0);
+  UPD.refresh();
 }
 // Einführung (0.12.0): kommt einmal von selbst, sobald nichts anderes davor steht (Ladebildschirm, Sprachwahl,
 // Einstiegsfragen, laufendes Training, offenes Blatt). Danach nur noch über Mehr → Einführung.
@@ -1397,7 +1399,10 @@ function viewMore(sub) {
     <p class="meta">${tx("3D-Körperkarte mit three.js (MIT). Figur und Bewegungsabläufe sind selbst gezeichnete Schemata: ähnliche Übungen teilen sich eine Bewegungsvorlage, eigene Übungen bekommen die Vorlage ihres Hauptmuskels.")}</p>
     <p class="meta">${tx("Die Regeln hinter der App: Doppelte Progression (Plotkin et al. 2022), etwa 10–20 Sätze pro Muskel und Woche (Schoenfeld et al. 2017; Pelland et al. 2026, mitarbeitende Muskeln als halber Satz), Pausen nach Übungsart: 180 s bei schweren Grundübungen bis 8 Wdh., sonst 120 s bzw. 90 s (Schoenfeld et al. 2016; Grgic et al. 2018; Singer et al. 2024), Entlastung bei Plateau (Bell et al. 2023), nach über 14 Tagen Pause 90 % als vorsichtige Faustregel (Bosquet et al. 2013), optionale RIR-Angabe (Zourdos et al. 2016). Keine Tagesserien, kein Zwang: gezählt werden Wochen mit erreichtem Wochenziel, Pausenwochen unterbrechen nichts. Gewohnheiten brauchen Zeit, ein verpasster Tag schadet nicht (Lally et al. 2010). Dehnen 30–45 s pro Position (ACSM 2021), zählt nicht zum Volumen.")}</p>
     <p class="meta">${tx("Abgleich mit dem ACSM Position Stand 2026 zum Krafttraining (137 Übersichtsarbeiten): Kraft wächst am besten mit schweren Lasten um 80 % des 1RM und 2–3 Sätzen pro Übung, Muskelaufbau mit etwa 10 oder mehr Sätzen pro Muskel und Woche, Schnellkraft mit 30–70 % des 1RM und schneller Bewegung. Regelmäßigkeit zählt mehr als Training bis zum Versagen, Gerätewahl oder ausgefeilte Periodisierung. Darum fragt SATZ nach Wdh. in Reserve statt nach Versagen, und die Entlastungswoche ist eine Option, kein Muss.")}</p>
-    <p class="meta">${tx("Version {v} · Daten-Version {d}", {v: APP_VERSION, d: St.VERSION})}</p>`,
+    <p class="meta">${tx("Version {v} · Daten-Version {d}", {v: APP_VERSION, d: St.VERSION})}</p>
+    <button class="btn" data-act="updcheck">${tx("Nach Updates suchen")}</button>
+    <button class="btn" data-act="news">${tx("Was ist neu in {v}?", {v: APP_VERSION})}</button>
+    <p class="meta" id="updState" role="status"></p>`,
   }[sub]();
   view.innerHTML = `<h1 class="big">${tx(page[1])}</h1>${body}<div style="height:24px"></div>`;
 }
@@ -1457,6 +1462,14 @@ function backupDue() {
 
 /* ============ Aktionen ============ */
 const A = {
+  updcheck: async () => {
+    const o = $("#updState"); if (o) o.textContent = tx("Suche …");
+    const r = await UPD.check(true);
+    const msg = {neu: tx("Neue Version verfügbar. Der Hinweis steht oben."), aktuell: tx("SATZ ist aktuell (Version {v}).", {v: APP_VERSION}), offline: tx("Keine Verbindung. Später noch einmal versuchen.")}[r];
+    if (o) o.textContent = msg;
+    if (r === "neu") { const h = $("#upd-h"); if (h) { h.tabIndex = -1; h.focus(); } }
+  },
+  news: () => showNews(prevMinor()),
   tour: () => { if (D().active) return toast(tx("Erst das laufende Training beenden.")); TOUR.start(); },
   exmore: () => openExMore(),
   exm: t => { const f = A[t.dataset.a]; opener = null; dlg.close(); if (f) f(t); },
@@ -2431,18 +2444,18 @@ window.addEventListener("hashchange", route);
 // Ende der Einführung: nur der Merker wird gespeichert, sonst nichts
 TOUR.init({go, say, finish: done => { D().settings.tourDone = true; persist(); if (done) say(tx("Einführung beendet.")); else toast(tx("Einführung übersprungen. Unter Mehr → Einführung startest du sie neu.")); }});
 route();
-if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  // Neue Version übernommen: einmal neu laden, damit das Update sofort sichtbar ist (nicht mitten im Training).
-  const hadController = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController && !D().active) location.reload(); });
-  navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(r => {
-    r.update();
-    // iOS lässt eine installierte App im Hintergrund weiterlaufen; "Schließen" lädt sie oft nicht neu.
-    // Deshalb beim Zurückkehren nach Updates schauen (höchstens alle 30 s). Ein neuer Service Worker
-    // übernimmt dann und löst oben den einmaligen Neustart aus (nie während eines Trainings).
-    let last = Date.now();
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && Date.now() - last > 30000) { last = Date.now(); r.update().catch(() => {}); }
-    });
-  }).catch(() => {});
+// Updates (0.12.1): Hinweis „Neue Version verfügbar“ statt stillem Neuladen, nie während Training oder Einführung
+UPD.init({version: APP_VERSION, t: tx, lang: I.lang, say, isTraining: () => !!D().active || TOUR.running()});
+// Einmal nach einem Update: kurzer Hinweis mit „Was ist neu“ (nicht, wenn gleich die Einführung startet)
+if (St.updatedFrom) setTimeout(() => {
+  if (D().active || TOUR.running() || !D().settings.tourDone) return;
+  toast(tx("Aktualisiert auf Version {v}", {v: APP_VERSION}), () => showNews(St.updatedFrom), tx("Was ist neu?"));
+}, $("#splash") ? 2600 : 400);
+// „Was ist neu in x?“ unter Über SATZ: nur die Stichpunkte der laufenden Version
+const prevMinor = () => { const v = APP_VERSION.split(".").map(Number); v[2] ? v[2]-- : v[1] ? (v[1]--, v[2] = 999) : 0; return v.join("."); };
+async function showNews(from) {
+  const list = (await UPD.notesSince(from)).filter(n => n.items.length);
+  openDialog(`<h2 id="dlg-h" tabindex="-1">${tx("Neu in Version {v}", {v: APP_VERSION})}</h2>
+    <div class="upd-notes">${list.length ? UPD.html(list) : `<p class="meta">${tx("Keine Stichpunkte gefunden. Ohne Internet lassen sie sich nicht laden.")}</p>`}</div>
+    <div class="dlg-actions"><button class="btn" data-act="close">${tx("Fertig")}</button></div>`, "#dlg-h");
 }

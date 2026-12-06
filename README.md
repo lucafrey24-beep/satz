@@ -58,6 +58,6 @@ Die App muss über HTTPS erreichbar sein, z. B. über GitHub Pages. Danach im Br
 - Gespeicherte Namen (Pläne, Tage, eigene Übungen, Trainings) werden nie übersetzt oder umgeschrieben. Mitgelieferte Übungen und Vorlagen bleiben auf Deutsch gespeichert und werden nur in der Anzeige übersetzt (`exName()`, `lib()` in `js/app.js`); hat der Nutzer etwas umbenannt, erscheint sein Name.
 
 ## Veröffentlichen
-1. Änderung machen, in `sw.js` die `CACHE`-Version und in `js/app.js` `APP_VERSION` erhöhen.
+1. Änderung machen, in `sw.js` die `CACHE`-Version und in `js/app.js` `APP_VERSION` erhöhen. In `version.json` dieselbe Nummer eintragen und oben 2–3 Stichpunkte (de/en) ergänzen: Daraus zeigt die App den Hinweis „Neue Version verfügbar“ mit „Was ist neu?“.
 2. Nach `main` pushen. GitHub Pages veröffentlicht in etwa einer Minute; installierte Apps laden die neue Version beim nächsten Öffnen.
 3. Ein neues App-Icon übernimmt iOS erst nach Entfernen und erneutem Hinzufügen zum Home-Bildschirm.

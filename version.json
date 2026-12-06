@@ -1,0 +1,14 @@
+{
+  "version": "0.12.1",
+  "notes": [
+    {"v": "0.12.1", "date": "2026-12-06",
+     "de": ["Neue Versionen kündigen sich oben mit einem Hinweis an. Du entscheidest, wann aktualisiert wird.", "Während eines Trainings wird nie neu geladen.", "Unter Mehr → Über SATZ: „Nach Updates suchen“ und „Was ist neu“."],
+     "en": ["New versions now show a notice at the top. You decide when to update.", "SATZ never reloads during a workout.", "More → About SATZ: “Check for updates” and “What’s new”."]},
+    {"v": "0.12.0", "date": "2026-12-06",
+     "de": ["Einführung: geführter Rundgang durch die App in 8 Schritten, jederzeit unter Mehr → Einführung."],
+     "en": ["Tour: a guided walk through the app in 8 steps, any time under More → Introduction."]},
+    {"v": "0.11.9", "date": "2026-11-29",
+     "de": ["Echter Verbrauch zählt halb eingetragene Tage nicht mehr."],
+     "en": ["Actual expenditure no longer counts half-logged days."]}
+  ]
+}
