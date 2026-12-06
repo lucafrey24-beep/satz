@@ -5,6 +5,7 @@ import * as AN from "./anim.js";
 import * as BELL from "./bell.js";
 import * as N from "./nutrition.js";
 import * as I from "./i18n.js";
+import * as TOUR from "./tour.js";
 const tx = I.t, txn = I.tn, L = () => I.locale();
 
 /* ============ Hilfen ============ */
@@ -18,7 +19,7 @@ const iB = (title, html) => { INFOS[title] = html; return `<button type="button"
 const iL = (title, html) => { INFOS[title] = html; return `<button type="button" class="ilink" data-act="info" data-t="${esc(title)}" aria-haspopup="dialog">${ICO}<span>${esc(title)}</span></button>`; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const D = () => St.S;
-export const APP_VERSION = "0.11.9";
+export const APP_VERSION = "0.12.0";
 const ui = {day: null, eday: 0, summary: false, key: "", kg: 0, reps: 8, rir: null, draft: null, draftNew: false, pq: "", pm: "", kit: "", exq: "", histEx: ""};
 const fmt = St.fmt;
 const scheme = sl => `${sl.sets}×${sl.min}–${sl.max}${St.ex(sl.exId).unit === "s" ? " s" : ""}`;
@@ -137,6 +138,13 @@ function route() {
   const h = view.querySelector("h1");
   if (h) { h.tabIndex = -1; h.focus({preventScroll: true}); }
   document.title = (h ? h.textContent.replace(/\s+/g, " ").trim() + " · " : "") + "SATZ";
+  setTimeout(maybeTour, 0);
+}
+// Einführung (0.12.0): kommt einmal von selbst, sobald nichts anderes davor steht (Ladebildschirm, Sprachwahl,
+// Einstiegsfragen, laufendes Training, offenes Blatt). Danach nur noch über Mehr → Einführung.
+function maybeTour() {
+  if (TOUR.running() || D().settings.tourDone || D().active || needsOnboarding() || ui.ob || $("#splash") || dlg.open) return;
+  TOUR.start();
 }
 // Heute ist Trainingstag laut Kalender und es gibt heute noch kein Training. Sonst heißt der Tag oben „Als Nächstes“.
 const todayIsTraining = () => { const k = dkey(); return St.planFor(k) === "train" && !(St.weekDays().find(x => x.key === k) || {n: 0}).n; };
@@ -1341,7 +1349,8 @@ function viewMore(sub) {
   const page = MORE_PAGES.find(x => x[0] === sub);
   if (!page) {
     view.innerHTML = `<h1 class="big">${tx("Mehr")}</h1>
-    <ul class="group morelist">${MORE_PAGES.map(([id, l, sum]) => `<li><a class="row morerow" href="#/mehr/${id}"><span>${tx(l)}<small>${esc(sum())}</small></span>${id === "daten" && backupDue() ? `<span class="dotbadge"><span class="sr">${tx("Sicherung empfohlen")}</span></span>` : ""}<span class="chev" aria-hidden="true">›</span></a></li>`).join("")}</ul>
+    <ul class="group morelist">${MORE_PAGES.map(([id, l, sum]) => `<li><a class="row morerow" href="#/mehr/${id}"><span>${tx(l)}<small>${esc(sum())}</small></span>${id === "daten" && backupDue() ? `<span class="dotbadge"><span class="sr">${tx("Sicherung empfohlen")}</span></span>` : ""}<span class="chev" aria-hidden="true">›</span></a></li>`).join("")}
+      <li><button type="button" class="row morerow" data-act="tour"><span>${tx("Einführung")}<small>${tx("Rundgang durch die App, 8 Schritte")}</small></span><span class="chev" aria-hidden="true">›</span></button></li></ul>
     <div style="height:24px"></div>`;
     return;
   }
@@ -1448,6 +1457,7 @@ function backupDue() {
 
 /* ============ Aktionen ============ */
 const A = {
+  tour: () => { if (D().active) return toast(tx("Erst das laufende Training beenden.")); TOUR.start(); },
   exmore: () => openExMore(),
   exm: t => { const f = A[t.dataset.a]; opener = null; dlg.close(); if (f) f(t); },
   info: t => { const h = INFOS[t.dataset.t]; if (h == null) return;
@@ -1603,10 +1613,10 @@ const A = {
   obpick: t => { const q = OB.QUESTIONS[ui.ob.step], o = q.opts.find(x => String(x[0]) === t.dataset.v); ui.ob.a[q.id] = o[0]; ui.ob.step++; rerender(); view.scrollTop = 0; const h = view.querySelector("h1"); if (h) h.focus(); },
   obback: () => { ui.ob.step = Math.max(0, ui.ob.step - 1); rerender(); const h = view.querySelector("h1"); if (h) h.focus(); },
   obrestart: () => { ui.ob = {step: 0, a: {}}; rerender(); const h = view.querySelector("h1"); if (h) h.focus(); },
-  obskip: () => { D().settings.onboarded = true; ui.ob = null; persist(); rerender(); view.scrollTop = 0; const h = view.querySelector("h1"); if (h) h.focus(); },
+  obskip: () => { D().settings.onboarded = true; ui.ob = null; persist(); rerender(); view.scrollTop = 0; const h = view.querySelector("h1"); if (h) h.focus(); setTimeout(maybeTour, 600); },
   obadopt: () => {
     const p = ui.ob.plan; D().plans.push(p); D().activePlanId = p.id; D().settings.onboarded = true; ui.ob = null; ui.day = null; persist();
-    rerender(); view.scrollTop = 0; toast(tx("„{name}“ übernommen. Alles lässt sich unter Pläne ändern.", {name: lib(p.name)}));
+    rerender(); view.scrollTop = 0; toast(tx("„{name}“ übernommen. Alles lässt sich unter Pläne ändern.", {name: lib(p.name)})); setTimeout(maybeTour, 600);
   },
   mprev: () => { ui.mOff = (ui.mOff || 0) + 1; rerender('[data-act="mprev"]'); },
   mnext: () => { ui.mOff = Math.max(0, (ui.mOff || 0) - 1); rerender(ui.mOff ? '[data-act="mnext"]' : '[data-act="mprev"]'); },
@@ -2374,7 +2384,7 @@ applySettings();
   if (seen && !pick) { sp.remove(); return; }
   $("#splashVer").textContent = tx("Version {v}", {v: APP_VERSION});
   sp.setAttribute("aria-label", tx("SATZ wird geladen, Version {v}", {v: APP_VERSION}));
-  const hide = () => { if (sp.classList.contains("out")) return; sp.classList.add("out"); setTimeout(() => sp.remove(), 350); };
+  const hide = () => { if (sp.classList.contains("out")) return; sp.classList.add("out"); setTimeout(() => { sp.remove(); maybeTour(); }, 350); };
   if (D().active) { sp.remove(); return; }
   if (pick) { setTimeout(() => langPicker(sp, hide), seen ? 0 : 900); return; }
   sp.addEventListener("click", hide);
@@ -2418,6 +2428,8 @@ function langPicker(sp, hide) {
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applySettings);
 window.addEventListener("hashchange", route);
+// Ende der Einführung: nur der Merker wird gespeichert, sonst nichts
+TOUR.init({go, say, finish: done => { D().settings.tourDone = true; persist(); if (done) say(tx("Einführung beendet.")); else toast(tx("Einführung übersprungen. Unter Mehr → Einführung startest du sie neu.")); }});
 route();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   // Neue Version übernommen: einmal neu laden, damit das Update sofort sichtbar ist (nicht mitten im Training).
