@@ -144,8 +144,9 @@ Bearbeiten, Auswählen und Bestätigen passiert in **Sheets**, die von unten her
 - **Leere Zustände**: Jede leere Liste erklärt in einem Satz, was hier erscheinen wird und wie man anfängt.
 - **Updates**:
   - Der Service Worker holt Dateien bevorzugt frisch aus dem Netz. Nach 3 Sekunden ohne Antwort nimmt er die gespeicherte Version.
-  - Kommt eine neue Version an, lädt die App einmal neu, aber nie mitten im Training.
+  - Bis 0.12.0: Kam eine neue Version an, lud die App einmal still neu (nie mitten im Training).
   - Jede Veröffentlichung erhöht die Cache-Version in `sw.js`.
+  - Ab 0.12.1 lädt die App nicht mehr still neu: `js/update.js` holt `version.json` (nie aus dem Cache) beim Start und beim Zurückkehren, zeigt oben „Neue Version verfügbar“ mit aufklappbarem „Was ist neu?“ und lädt erst nach „Aktualisieren“ neu. Während Training und Einführung kein Hinweis. Der neue Service Worker wartet bis dahin (Nachricht „skip“).
   - Ab 0.9.7 sucht die installierte App auch beim Zurückkehren aus dem Hintergrund nach Updates (höchstens alle 30 s), weil iOS sie beim „Schließen“ oft nicht neu lädt.
   - Zeigt das Handy eine alte Version, zuerst unter Actions den Lauf „pages build and deployment“ prüfen: Schlägt die Veröffentlichung bei GitHub fehl, ist nichts live.
 
@@ -222,7 +223,7 @@ Alle Farben sind als Variablen definiert (`:root` in `css/app.css`) und gelten i
 
 ## 7. Veröffentlichen
 
-1. Änderung im Code machen und in `sw.js` die Cache-Version erhöhen (`APP_VERSION` in `js/app.js` mitziehen).
+1. Änderung im Code machen und in `sw.js` die Cache-Version erhöhen (`APP_VERSION` in `js/app.js` und `version` in `version.json` mitziehen, dort oben 2–3 Stichpunkte de/en ergänzen).
 2. Nach `main` pushen. GitHub Pages veröffentlicht automatisch in etwa einer Minute.
 3. Installierte Apps holen sich die neue Version beim nächsten Öffnen von selbst.
 4. Ausnahme App-Icon: iOS übernimmt ein neues Icon erst, wenn man die App vom Home-Bildschirm entfernt und neu hinzufügt.

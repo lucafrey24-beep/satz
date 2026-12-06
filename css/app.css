@@ -796,3 +796,17 @@ body:has(main.modal) .toast{bottom:auto; top:calc(60px + env(safe-area-inset-top
 .tour-btns .btn + .btn{margin-top:0}
 .tour-btns .btn[data-tour="skip"]{margin-right:auto; background:transparent; color:var(--label-2)}
 button.morerow{width:100%; border:0; background:transparent; font:inherit; text-align:left; cursor:pointer}
+
+/* ---------- Hinweis „Neue Version verfügbar“ (0.12.1) ---------- */
+.upd{margin:8px 16px 0; padding:12px 14px; background:var(--card); border:1.5px solid var(--tint); border-radius:var(--r); box-shadow:var(--shadow); flex:none; color:var(--label)}
+.upd-top{display:flex; align-items:center; gap:10px; color:var(--tint)}
+.upd-top svg{flex:none}
+.upd h2{margin:0; font-size:1rem; font-weight:600; color:var(--label)}
+.upd details{margin:8px 0 0; padding:0; background:none}
+.upd summary{min-height:44px; font-size:.94rem; color:var(--tint); font-weight:500}
+.upd details[open] summary{border-bottom:0}
+.upd ul,.upd-notes ul{margin:0 0 8px; padding-left:20px; font-size:.9rem}
+.upd li,.upd-notes li{margin:4px 0}
+.upd-v{margin:10px 0 2px; font-size:.82rem; font-weight:600; color:var(--label-2)}
+.upd .row-btns{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap}
+.upd .row-btns .btn{margin:0}
