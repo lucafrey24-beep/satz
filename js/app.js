@@ -4,6 +4,7 @@ import {BARBELL, MUSCLES, MUSCLE_NAME, TEMPLATES, EXERCISES, INFO, PATTERN_BY_MU
 import * as AN from "./anim.js";
 import * as BELL from "./bell.js";
 import * as N from "./nutrition.js";
+import {BASIS} from "./basis.js";
 import * as I from "./i18n.js";
 import * as TOUR from "./tour.js";
 import * as UPD from "./update.js";
@@ -20,7 +21,7 @@ const iB = (title, html) => { INFOS[title] = html; return `<button type="button"
 const iL = (title, html) => { INFOS[title] = html; return `<button type="button" class="ilink" data-act="info" data-t="${esc(title)}" aria-haspopup="dialog">${ICO}<span>${esc(title)}</span></button>`; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const D = () => St.S;
-export const APP_VERSION = "0.12.1";
+export const APP_VERSION = "0.13.0";
 const ui = {day: null, eday: 0, summary: false, key: "", kg: 0, reps: 8, rir: null, draft: null, draftNew: false, pq: "", pm: "", kit: "", exq: "", histEx: ""};
 const fmt = St.fmt;
 const scheme = sl => `${sl.sets}×${sl.min}–${sl.max}${St.ex(sl.exId).unit === "s" ? " s" : ""}`;
@@ -1475,7 +1476,8 @@ const A = {
   exm: t => { const f = A[t.dataset.a]; opener = null; dlg.close(); if (f) f(t); },
   info: t => { const h = INFOS[t.dataset.t]; if (h == null) return;
     openDialog(`<h2 id="dlg-h">${esc(t.dataset.t)}</h2><div class="infotext">${/^\s*</.test(h) ? h : `<p>${h}</p>`}</div><div class="dlg-actions"><button class="btn" data-act="close">${tx("Fertig")}</button></div>`, "#dlg-h"); },
-  close: () => closeDialog(),
+  // Beim Zutat-Auswählen führt Abbrechen zurück ins Rezept statt alles zu schließen
+  close: () => { if (ui.rpick && ui.recipe) { ui.rpick = false; return openRecipe(); } closeDialog(); },
   setlang: t => { const id = t.dataset.v; if (id === I.lang()) return; D().settings.lang = id; persist(); applyLang(); route(); const b = view.querySelector(`[data-act="setlang"][data-v="${id}"]`); if (b) b.focus(); say(tx("Sprache: {name}.", {name: I.LANGS.find(l => l.id === id).name})); },
   pickday: t => { ui.day = +t.dataset.i; rerender(`[data-act="pickday"][data-i="${ui.day}"]`); },
   start: t => { if (D().active) return go("#/training"); const p = St.activePlan(); St.startSession(p, +t.dataset.i); ui.summary = false; ui.key = ""; ui.day = null; go("#/training"); say(tx("Training gestartet: {name}.", {name: lib(p.days[+t.dataset.i].name)})); },
@@ -1844,7 +1846,16 @@ const ACCENTS = [["gruen", "Grün", "#00703A", "#00C46A"], ["petrol", "Petrol", 
 const isDark = () => { const s = D().settings; return s.theme === "dark" || (s.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches); };
 const targets = () => N.activeTargets(D().profile, St.currentWeight());
 const mealName = id => tx((N.MEALS.find(m => m[0] === id) || ["", ""])[1]);
-const foodLine = f => [f.brand, f.per100.kcal != null ? `${r0(f.per100.kcal)} kcal / 100 g` : "", f.missing ? tx("Werte unvollständig") : ""].filter(Boolean).join(" · ");
+// Einheit: Getränke in ml (Packungen geben dann Werte pro 100 ml an), sonst g
+const U = f => f && f.unit === "ml" ? "ml" : "g";
+const foodLine = f => [f.brand, f.source === "recipe" ? tx("Rezept") : f.source === "base" ? tx("Basis (USDA)") : "", f.per100.kcal != null ? `${r0(f.per100.kcal)} kcal / 100 ${U(f)}` : "", f.missing ? tx("Werte unvollständig") : ""].filter(Boolean).join(" · ");
+const baseFoods = () => BASIS.map(([id, de, en, kcal, p, c, f, fib]) => ({id: "base_" + id, name: I.lang() === "en" ? en : de, brand: "", barcode: "", per100: {kcal, p, c, f, fib}, serving: 0, source: "base"}));
+// Zuletzt gegessene Menge eines Lebensmittels (neuester Eintrag)
+function lastAmount(foodId) {
+  if (!foodId) return null;
+  const f = D().food; for (let i = f.length - 1; i >= 0; i--) if (f[i].foodId === foodId && !f[i].quick) return f[i].grams;
+  return null;
+}
 const MACRO_LABEL = {kcal: () => tx("Energie"), p: () => tx("Protein"), c: () => tx("Kohlenhydrate"), f: () => tx("Fett")};
 // Unvollständiger Online-Treffer: ins Formular mit allem, was bekannt ist, die Lücken bleiben leer
 function completeOff(food, fav) {
@@ -1876,21 +1887,40 @@ function viewNutrition() {
         <span class="r">${t ? (left >= 0 ? tx("noch {n} von {m}", {n: r0(left), m: r0(t.kcal)}) : tx("{n} über {m}", {n: r0(-left), m: r0(t.kcal)})) : tx("kein Ziel gesetzt")}</span></div>
       ${t ? bar(sum.kcal, t.kcal) : ""}
       <div class="macros">${mac(tx("Protein"), sum.p, t && t.p)}${mac(tx("Kohlenhydrate"), sum.c, t && t.c)}${mac(tx("Fett"), sum.f, t && t.f)}</div>
+      ${entries.length ? `<div class="fibrow"><span class="n">${tx("Ballaststoffe")} ${iB(tx("Ballaststoffe"), tx("Die DGE empfiehlt Erwachsenen mindestens {n} g Ballaststoffe am Tag. Gezählt werden nur Einträge, bei denen der Wert bekannt ist.", {n: N.FIBER_GOAL}))}</span>
+        <span class="g">${sum.fibN ? `${r0(sum.fib)} / ${N.FIBER_GOAL} g` : tx("keine Angaben")}</span>${sum.fibN ? `<div class="bar" aria-hidden="true"><i style="width:${Math.min(100, sum.fib / N.FIBER_GOAL * 100)}%"></i></div>` : ""}
+        ${sum.fibN && sum.fibN < entries.length ? `<small class="meta">${txn(entries.length - sum.fibN, "{n} Eintrag ohne Angabe", "{n} Einträge ohne Angabe")}</small>` : ""}</div>` : ""}
       <div class="row-btns"><button class="btn small" data-act="goals" aria-haspopup="dialog">${t ? (t.manual ? tx("Ziel: manuell") : tx("Ziel: berechnet")) + " · " + tx("Quellen") : tx("Ziel festlegen")}</button></div>
     </section>
     ${t ? "" : N.computeTargets(D().profile, St.currentWeight())?.blocked ? `<p class="hint">${tx("SATZ berechnet Ernährungsziele erst ab {n} Jahren. Du kannst trotzdem mitschreiben, was du isst.", {n: N.MIN_AGE})}</p>`
       : `<section class="card" aria-labelledby="ob-h"><h2 id="ob-h" style="font-size:1.1rem;margin:0 0 4px">${tx("Bedarf berechnen")}</h2><p class="meta">${tx("Mit diesen Angaben berechnet SATZ deinen Bedarf nach anerkannten Formeln. Noch fehlt: {list}. Oder leg die Werte über „Ziel festlegen“ selbst fest.", {list: esc(N.missing(D().profile, St.currentWeight()).join(", "))})}</p>${dropH2(profileSection())}</section>`}
-    ${t && k === today ? weightCard() : ""}
+    ${foodWeekCard(k, t)}
     ${t && k === today ? adaptCard() : ""}
     ${!entries.length && prevN ? `<button class="btn" data-act="fcopyprev">${txn(prevN, "Vortag übernehmen ({n} Eintrag)", "Vortag übernehmen ({n} Einträge)")}</button>` : ""}
     ${N.MEALS.map(([id]) => { const name = mealName(id), es = entries.filter(e => e.meal === id), ms = N.sumEntries(es); return `
       <div class="mealh"><h2 class="sec" id="m-${id}">${name}</h2>${es.length ? `<span>${r0(ms.kcal)} kcal</span>` : entries.length && prevMeal(id) ? `<button type="button" class="linkbtn" data-act="fcopymeal" data-m="${id}">${tx("Wie gestern")}<span class="sr"> (${name})</span></button>` : ""}</div>
       <ul class="group" aria-labelledby="m-${id}">
-        ${es.map(e => { const m = N.macrosFor(e.per100, e.grams); return `<li><button class="fbtn" data-act="fedit" data-id="${e.id}" aria-haspopup="dialog"><span><b>${esc(e.name)}</b><small>${e.quick ? tx("Schnell-Eintrag") : `${r0(e.grams)} g`} · ${tx("P")} ${r0(m.p)} · ${tx("K")} ${r0(m.c)} · ${tx("F")} ${r0(m.f)}</small></span><span class="k">${r0(m.kcal)} kcal</span></button></li>`; }).join("")}
+        ${es.map(e => { const m = N.macrosFor(e.per100, e.grams); return `<li><button class="fbtn" data-act="fedit" data-id="${e.id}" aria-haspopup="dialog"><span><b>${esc(e.name)}</b><small>${e.quick ? tx("Schnell-Eintrag") : `${r0(e.grams)} ${U(e)}`} · ${tx("P")} ${r0(m.p)} · ${tx("K")} ${r0(m.c)} · ${tx("F")} ${r0(m.f)}</small></span><span class="k">${r0(m.kcal)} kcal</span></button></li>`; }).join("")}
         <li><button class="fbtn add" data-act="fadd" data-m="${id}" aria-haspopup="dialog">+ ${tx("Hinzufügen")}<span class="sr"> ${tx("zu {meal}", {meal: name})}</span></button></li>
-      </ul>`; }).join("")}
+      </ul>${es.length >= 2 ? `<button type="button" class="linkbtn mealrec" data-act="meal2recipe" data-m="${id}" aria-haspopup="dialog">${tx("Als Rezept speichern")}<span class="sr"> (${name})</span></button>` : ""}`; }).join("")}
     ${iL(tx("Woher die Produktdaten kommen"), tx("Produktdaten aus dem Netz kommen von Open Food Facts, einer freien Datenbank, die von Freiwilligen gepflegt wird. Prüfe die Werte auf der Verpackung. An Open Food Facts geht nur der Barcode oder Suchbegriff, nichts über dich."))}
     <div style="height:24px"></div>`;
+}
+
+/* ---------- Wochenschnitt ---------- */
+function foodWeekCard(k, t) {
+  const w = N.weekAvg(D().food, k);
+  if (!w || w.days < 2) return "";
+  const cell = (name, v, goal, u) => `<div><span class="n">${name}</span><div class="g">${r0(v)}${goal ? ` / ${r0(goal)}` : ""} ${u}</div></div>`;
+  return `<section class="card" aria-labelledby="wk-h"><h2 id="wk-h" class="eyebrow" style="margin:0 0 4px">${tx("Ø der 7 Tage davor")}</h2>
+    <p class="kcal" style="margin:0"><span class="v">${r0(w.kcal)}<span class="meta" style="font-size:1rem;font-weight:500"> kcal</span></span><span class="r">${t ? tx("Ziel {n}", {n: r0(t.kcal)}) : ""}</span></p>
+    <p class="meta" style="margin:2px 0 0">${tx("{n} von 7 Tagen eingetragen, {from} bis {to}", {n: w.days, from: shortDate(w.from + "T12:00:00"), to: shortDate(w.to + "T12:00:00")})}</p>
+    <div class="macros">${cell(tx("Protein"), w.p, t && t.p, "g")}${cell(tx("Kohlenhydrate"), w.c, t && t.c, "g")}${cell(tx("Fett"), w.f, t && t.f, "g")}${w.fibN ? cell(tx("Ballaststoffe"), w.fib, N.FIBER_GOAL, "g") : ""}</div></section>`;
+}
+// Gewicht: Die große Karte steht unter Verlauf. Hier nur eine Zeile, weil der echte Verbrauch Wiegungen braucht.
+function weightRow() {
+  const last = D().weights.at(-1), done = last && last.date === dkey();
+  return `<button type="button" class="linkbtn wrow" data-act="wopen" aria-haspopup="dialog">${done ? tx("Gewicht heute: {kg} kg · ändern", {kg: fmt(last.kg)}) : tx("Gewicht heute eintragen")}</button>`;
 }
 
 /* ---------- Adaptiver Bedarf ---------- */
@@ -1901,10 +1931,10 @@ function adaptCard() {
     return `<section class="card adapt" aria-labelledby="ad-h"><h2 id="ad-h" class="eyebrow" style="margin:0 0 4px">${tx("Dein echter Verbrauch")}</h2>
       ${adj ? `<p class="meta">${tx("Dein Ziel nutzt den gemessenen Verbrauch von {n} kcal (Stand {date}).", {n: r0(adj.tdee), date: shortDate(adj.date + "T12:00:00")})}</p>` : `<p class="meta">${tx("Aus Gewicht und Essen errechnet SATZ nach 2 Wochen, was du wirklich verbrauchst.")}</p>`}
       <div class="bar" role="progressbar" aria-label="${tx("Fortschritt bis zur Berechnung")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
-      <p class="meta" style="margin:6px 0 0">${esc(a.need)}</p></section>`;
+      <p class="meta" style="margin:6px 0 0">${esc(a.need)}</p>${weightRow()}</section>`;
   }
   const kg = St.currentWeight(), formula = N.computeTargets({...pr, tdeeAdj: null}, kg), next = N.computeTargets({...pr, tdeeAdj: {tdee: a.tdee}}, kg);
-  if (!formula || formula.blocked || !next) return "";
+  if (!formula || formula.blocked || !next) return `<section class="card adapt">${weightRow()}</section>`;
   const cur = adj ? adj.tdee : formula.steps.tdee, diff = a.tdee - cur;
   const odd = a.tdee < formula.steps.bmr || a.tdee > formula.steps.bmr * 2.6;
   const trend = tx("{d} kg pro Woche", {d: `${a.slopeWeek > 0 ? "+" : a.slopeWeek < 0 ? "−" : "±"}${fmt(Math.abs(a.slopeWeek))}`});
@@ -1915,14 +1945,16 @@ function adaptCard() {
       : Math.abs(diff) < 100 ? `<p class="meta">${adj ? tx("Dein Ziel nutzt diesen Wert bereits.") : tx("Passt zur Formel. Kein Anpassen nötig.")}</p>`
       : `<p>${tx("Neues Tagesziel: <b>{n} kcal</b> statt {m} ({d} kcal Verbrauch).", {n: r0(next.kcal), m: r0(targets().kcal), d: (diff > 0 ? "+" : "−") + r0(Math.abs(diff))})}</p>
         <div class="row-btns"><button class="btn small primary" data-act="adapt" data-v="${a.tdee}" data-n="${a.full}">${tx("Übernehmen")}</button><button class="btn small" data-act="goals" aria-haspopup="dialog">${tx("Rechnung ansehen")}</button></div>`}
+    ${weightRow()}
   </section>`;
 }
 
 /* ---------- Hinzufügen ---------- */
 function openFoodAdd(meal) {
   ui.fmeal = meal; ui.fq = ""; ui.foff = null; ui.foffState = ""; ui.fnewfav = false;
-  openDialog(`<h2 id="dlg-h">${esc(tx("{meal}: hinzufügen", {meal: mealName(meal)}))}</h2>
-    <div class="row-btns" style="margin:0 0 16px"><button class="btn small primary" data-act="scan">${tx("Barcode scannen")}</button><button class="btn small" data-act="newfood">${tx("Neues Lebensmittel")}</button><button class="btn small" data-act="label" aria-haspopup="dialog">${tx("Nährwerte scannen")}</button><button class="btn small" data-act="fquick" aria-haspopup="dialog">${tx("Nur kcal")}</button></div>
+  if (ui.rpick && ui.ftab === "rec") ui.ftab = "recent";
+  openDialog(`<h2 id="dlg-h">${ui.rpick ? tx("Zutat hinzufügen") : esc(tx("{meal}: hinzufügen", {meal: mealName(meal)}))}</h2>
+    <div class="row-btns" style="margin:0 0 16px"><button class="btn small primary" data-act="scan">${tx("Barcode scannen")}</button><button class="btn small" data-act="newfood">${tx("Neues Lebensmittel")}</button><button class="btn small" data-act="label" aria-haspopup="dialog">${tx("Nährwerte scannen")}</button>${ui.rpick ? "" : `<button class="btn small" data-act="fquick" aria-haspopup="dialog">${tx("Nur kcal")}</button>`}</div>
     <label class="field">${tx("Suchen")} <input id="fq" type="search" data-on="fq" autocomplete="off" enterkeyhint="search"></label>
     <div id="fres"></div>
     <button class="btn" data-act="close">${tx("Abbrechen")}</button>`, "#fq");
@@ -1933,31 +1965,35 @@ function localFoods(q) {
   return Object.values(D().foods).filter(f => !q || (f.name + " " + (f.brand || "")).toLowerCase().includes(q))
     .sort((a, b) => (used[b.id] ?? -1) - (used[a.id] ?? -1) || a.name.localeCompare(b.name, L()));
 }
-/* Ohne Suchbegriff zwei Listen: „Zuletzt“ (nach letzter Verwendung) und „Favoriten“ (vorab anlegbar, alphabetisch).
+/* Ohne Suchbegriff drei Listen: „Zuletzt“ (nach letzter Verwendung), „Favoriten“ (vorab anlegbar) und „Rezepte“.
+   Mit Suchbegriff: eigene Lebensmittel, dann eingebaute Basis-Lebensmittel (USDA), dann auf Knopfdruck Open Food Facts.
    Der Stern neben jedem Treffer setzt oder löscht den Favoriten, ohne etwas einzutragen. */
 function renderFoodResults() {
   const box = $("#fres"); if (!box) return;
-  const q = ui.fq.trim().toLowerCase(), all = localFoods(q), tab = ui.ftab === "fav" ? "fav" : "recent";
+  const q = ui.fq.trim().toLowerCase(), all = localFoods(q), tab = ["fav", "rec"].includes(ui.ftab) && !(ui.rpick && ui.ftab === "rec") ? ui.ftab : "recent";
   const favs = all.filter(f => f.fav).sort((a, b) => a.name.localeCompare(b.name, L()));
-  ui.fcands = q ? all.slice(0, 30) : tab === "fav" ? favs : all.slice(0, 30);
-  const item = (f, i) => `<li class="frow"><button data-act="pickfood" data-i="${i}"><b>${esc(f.name)}</b><small>${esc(foodLine(f))}</small></button><button type="button" class="favtog" data-act="favtog" data-i="${i}" aria-pressed="${!!f.fav}" aria-label="${esc(tx("{name} als Favorit", {name: f.name}))}"><span aria-hidden="true">${f.fav ? "★" : "☆"}</span></button></li>`;
+  const recs = all.filter(f => f.source === "recipe").sort((a, b) => a.name.localeCompare(b.name, L()));
+  ui.fcands = [];
+  const item = f => { const i = ui.fcands.push(f) - 1; return `<li class="frow"><button data-act="pickfood" data-i="${i}"><b>${esc(f.name)}</b><small>${esc(foodLine(f))}</small></button><button type="button" class="favtog" data-act="favtog" data-i="${i}" aria-pressed="${!!f.fav}" aria-label="${esc(tx("{name} als Favorit", {name: f.name}))}"><span aria-hidden="true">${f.fav ? "★" : "☆"}</span></button></li>`; };
+  const ul = list => `<ul class="plist">${list.map(item).join("")}</ul>`;
+  let main;
+  if (q) {
+    const own = all.slice(0, 30), base = baseFoods().filter(f => !D().foods[f.id] && f.name.toLowerCase().includes(q)).slice(0, 20);
+    main = (own.length ? `<h3 class="meta" style="margin:0 0 6px">${tx("Deine Lebensmittel")}</h3>${ul(own)}` : `<p class="meta">${tx("Keine eigenen Treffer.")}</p>`)
+      + (base.length ? `<h3 class="meta" style="margin:12px 0 6px">${tx("Basis-Lebensmittel")}</h3>${ul(base)}` : "");
+  } else if (tab === "fav") main = `${favs.length ? ul(favs) : `<p class="meta">${tx("Noch keine Favoriten. Tippe bei einem Lebensmittel auf den Stern oder leg hier einen an.")}</p>`}
+    <button class="btn" data-act="newfav" style="margin-bottom:12px">+ ${tx("Favorit anlegen")}</button>`;
+  else if (tab === "rec") main = `${recs.length ? ul(recs) : `<p class="meta">${tx("Noch keine Rezepte. Ein Rezept fasst mehrere Zutaten zusammen, die du dann mit einem Tipp einträgst.")}</p>`}
+    <button class="btn" data-act="newrecipe" aria-haspopup="dialog" style="margin-bottom:12px">+ ${tx("Rezept anlegen")}</button>`;
+  else main = all.length ? ul(all.slice(0, 30)) : `<p class="meta">${tx("Noch keine eigenen Lebensmittel. Scanne einen Barcode, such nach Grundnahrungsmitteln wie Reis oder Ei, oder leg eins an.")}</p>`;
   let off = "";
   if (ui.foffState === "loading") off = `<p class="meta" role="status">${tx("Suche bei Open Food Facts …")}</p>`;
   else if (ui.foffState === "error") off = `<p class="err" role="alert">${tx("Open Food Facts antwortet gerade nicht. Die Online-Suche erlaubt nur wenige Anfragen pro Minute. Versuch es gleich nochmal, scanne den Barcode oder leg das Lebensmittel selbst an.")}</p>`;
-  else if (ui.foff && q) {
-    const base = ui.fcands.length;
-    ui.fcands.push(...ui.foff);
-    off = `<h3 class="meta" style="margin:12px 0 6px">${txn(ui.foff.length, "Open Food Facts: {n} Treffer", "Open Food Facts: {n} Treffer")}</h3>${ui.foff.length ? `<ul class="plist">${ui.foff.map((f, i) => item(f, base + i)).join("")}</ul>` : ""}`;
-  }
-  const list = ui.fcands.slice(0, ui.fcands.length - (ui.foff && q ? ui.foff.length : 0));
-  let main;
-  if (q) main = list.length ? `<h3 class="meta" style="margin:0 0 6px">${tx("Deine Lebensmittel")}</h3><ul class="plist">${list.map(item).join("")}</ul>` : `<p class="meta">${tx("Keine eigenen Treffer.")}</p>`;
-  else if (tab === "fav") main = `${list.length ? `<ul class="plist">${list.map(item).join("")}</ul>` : `<p class="meta">${tx("Noch keine Favoriten. Tippe bei einem Lebensmittel auf den Stern oder leg hier einen an.")}</p>`}
-    <button class="btn" data-act="newfav" style="margin-bottom:12px">+ ${tx("Favorit anlegen")}</button>`;
-  else main = list.length ? `<ul class="plist">${list.map(item).join("")}</ul>` : `<p class="meta">${tx("Noch keine eigenen Lebensmittel. Scanne einen Barcode, suche online oder leg eins an.")}</p>`;
+  else if (ui.foff && q) off = `<h3 class="meta" style="margin:12px 0 6px">${txn(ui.foff.length, "Open Food Facts: {n} Treffer", "Open Food Facts: {n} Treffer")}</h3>${ui.foff.length ? ul(ui.foff) : ""}`;
   const seg = q ? "" : `<div class="seg" role="group" aria-label="${tx("Liste")}" style="margin-bottom:10px">
       <button type="button" data-act="ftab" data-v="recent" aria-pressed="${tab === "recent"}">${tx("Zuletzt")}</button>
-      <button type="button" data-act="ftab" data-v="fav" aria-pressed="${tab === "fav"}">${tx("Favoriten")}${favs.length ? ` (${favs.length})` : ""}</button></div>`;
+      <button type="button" data-act="ftab" data-v="fav" aria-pressed="${tab === "fav"}">${tx("Favoriten")}${favs.length ? ` (${favs.length})` : ""}</button>
+      ${ui.rpick ? "" : `<button type="button" data-act="ftab" data-v="rec" aria-pressed="${tab === "rec"}">${tx("Rezepte")}${recs.length ? ` (${recs.length})` : ""}</button>`}</div>`;
   box.innerHTML = `${seg}${main}
     ${q.length >= 3 && !ui.foff && ui.foffState !== "loading" ? `<button class="btn" data-act="offsearch" style="margin-bottom:12px">${tx("„{q}“ online suchen", {q: esc(ui.fq.trim())})}</button>` : ""}
     ${off}`;
@@ -1966,27 +2002,31 @@ function renderFoodResults() {
 /* ---------- Menge ---------- */
 function openAmount(food, entry) {
   ui.famount = {food, entry};
-  const grams = entry ? entry.grams : food.serving || 100;
+  const last = entry ? null : lastAmount(food.id), u = U(food), rec = food.source === "recipe";
+  const grams = entry ? entry.grams : last || food.serving || 100;
   const mealSel = entry ? entry.meal : ui.fmeal || "snack", fav = !!(food.id && D().foods[food.id] && D().foods[food.id].fav);
+  const amtLabel = u === "ml" ? tx("Milliliter") : tx("Gramm");
   openDialog(`<h2 id="dlg-h">${esc(food.name)}</h2>
     <p class="meta" style="text-align:center;margin-top:-10px">${esc(foodLine(food))}</p>
-    <div class="favrow"><button type="button" class="btn small favbtn" data-act="ffav" aria-pressed="${fav}"><span aria-hidden="true">${fav ? "★" : "☆"}</span> ${fav ? tx("Favorit") : tx("Als Favorit merken")}</button></div>
+    ${ui.rpick ? "" : `<div class="favrow"><button type="button" class="btn small favbtn" data-act="ffav" aria-pressed="${fav}"><span aria-hidden="true">${fav ? "★" : "☆"}</span> ${fav ? tx("Favorit") : tx("Als Favorit merken")}</button></div>`}
     <p class="err" role="alert" hidden></p>
-    ${food.serving ? `<div class="pair"><label class="field">${tx("Portionen à {n} g", {n: fmt(food.serving)})} <input id="fport" data-on="fport" inputmode="decimal" autocomplete="off" value="${fmt(Math.round(grams / food.serving * 100) / 100)}"></label>
-      <label class="field">${tx("Gramm")} <input id="fgrams" data-on="fgrams" inputmode="decimal" autocomplete="off" value="${fmt(grams)}"></label></div>
-      <div class="quick"><button class="btn small" data-act="fgset" data-g="${food.serving / 2}">${tx("½ Portion")}</button><button class="btn small" data-act="fgset" data-g="${food.serving}">${tx("1 Portion")}</button><button class="btn small" data-act="fgset" data-g="${food.serving * 2}">${tx("2 Portionen")}</button><button class="btn small" data-act="fgset" data-g="100">100 g</button></div>`
-      : `<label class="field">${tx("Menge in Gramm")} <input id="fgrams" data-on="fgrams" inputmode="decimal" autocomplete="off" value="${fmt(grams)}"></label>`}
+    ${food.serving ? `<div class="pair"><label class="field">${tx("Portionen à {n} {u}", {n: fmt(food.serving), u})} <input id="fport" data-on="fport" inputmode="decimal" autocomplete="off" value="${fmt(Math.round(grams / food.serving * 100) / 100)}"></label>
+      <label class="field">${amtLabel} <input id="fgrams" data-on="fgrams" inputmode="decimal" autocomplete="off" value="${fmt(grams)}"></label></div>
+      <div class="quick"><button class="btn small" data-act="fgset" data-g="${food.serving / 2}">${tx("½ Portion")}</button><button class="btn small" data-act="fgset" data-g="${food.serving}">${tx("1 Portion")}</button><button class="btn small" data-act="fgset" data-g="${food.serving * 2}">${tx("2 Portionen")}</button><button class="btn small" data-act="fgset" data-g="100">100 ${u}</button></div>`
+      : `<label class="field">${u === "ml" ? tx("Menge in Milliliter") : tx("Menge in Gramm")} <input id="fgrams" data-on="fgrams" inputmode="decimal" autocomplete="off" value="${fmt(grams)}"></label>`}
+    ${last ? `<p class="meta" style="margin:-4px 0 8px">${tx("Vorgeschlagen: deine letzte Menge ({n} {u}).", {n: fmt(last), u})}</p>` : ""}
     <div class="preview" id="fprev" aria-live="polite"></div>
-    <label class="field">${tx("Mahlzeit")} <select id="fmealsel">${N.MEALS.map(([id]) => `<option value="${id}" ${id === mealSel ? "selected" : ""}>${mealName(id)}</option>`).join("")}</select></label>
-    <div class="dlg-actions"><button class="btn" data-act="close">${tx("Abbrechen")}</button><button class="btn primary" data-act="amountsave">${entry ? tx("Speichern") : tx("Hinzufügen")}</button></div>
+    ${ui.rpick ? "" : `<label class="field">${tx("Mahlzeit")} <select id="fmealsel">${N.MEALS.map(([id]) => `<option value="${id}" ${id === mealSel ? "selected" : ""}>${mealName(id)}</option>`).join("")}</select></label>`}
+    <div class="dlg-actions"><button class="btn" data-act="close">${tx("Abbrechen")}</button><button class="btn primary" data-act="amountsave">${entry ? tx("Speichern") : ui.rpick ? tx("Zum Rezept") : tx("Hinzufügen")}</button></div>
     ${entry ? `<button class="btn destructive" data-act="fdel" style="margin-top:10px">${tx("Eintrag löschen")}</button>` : ""}
-    ${food.id && D().foods[food.id] ? `<button class="btn" data-act="foodedit" style="margin-top:10px">${tx("Lebensmittel bearbeiten")}</button>` : ""}`, "#fgrams");
+    ${ui.rpick ? "" : rec && D().foods[food.id] ? `<button class="btn" data-act="recipeedit" aria-haspopup="dialog" style="margin-top:10px">${tx("Rezept bearbeiten")}</button>`
+      : food.id && D().foods[food.id] ? `<button class="btn" data-act="foodedit" style="margin-top:10px">${tx("Lebensmittel bearbeiten")}</button>` : ""}`, "#fgrams");
   updatePreview();
 }
 function updatePreview() {
   const el = $("#fprev"); if (!el || !ui.famount) return;
   const m = N.macrosFor(ui.famount.food.per100, num($("#fgrams").value));
-  el.innerHTML = `<div><b>${r0(m.kcal)}</b><small>kcal</small></div><div><b>${r1(m.p)}</b><small>${tx("Protein g")}</small></div><div><b>${r1(m.c)}</b><small>${tx("Kohlenh. g")}</small></div><div><b>${r1(m.f)}</b><small>${tx("Fett g")}</small></div>`;
+  el.innerHTML = `<div><b>${r0(m.kcal)}</b><small>kcal</small></div><div><b>${r1(m.p)}</b><small>${tx("Protein g")}</small></div><div><b>${r1(m.c)}</b><small>${tx("Kohlenh. g")}</small></div><div><b>${r1(m.f)}</b><small>${tx("Fett g")}</small></div>${m.fib != null ? `<div><b>${r1(m.fib)}</b><small>${tx("Ballastst. g")}</small></div>` : ""}`;
 }
 function syncPort() { const f = ui.famount && ui.famount.food, p = $("#fport"); if (f && f.serving && p) { const g = num($("#fgrams").value); p.value = g ? fmt(Math.round(g / f.serving * 100) / 100) : ""; } }
 /* ---------- Schnell-Eintrag: nur Kalorien (z. B. Restaurant) ---------- */
@@ -2019,21 +2059,79 @@ function saveQuick() {
   say(tx("{name}, {n} kcal eingetragen.", {name, n: r0(kcal)}));
 }
 function saveAmount() {
-  const g = num($("#fgrams").value);
-  if (g <= 0 || g > 5000) return dlgError(tx("Bitte gib eine Menge zwischen 1 und 5000 g ein."));
-  const {food, entry} = ui.famount, meal = $("#fmealsel").value;
+  const g = num($("#fgrams").value), {food, entry} = ui.famount, u = U(food);
+  if (g <= 0 || g > 5000) return dlgError(tx("Bitte gib eine Menge zwischen 1 und 5000 {u} ein.", {u}));
   if (!food.id) { food.id = "f_" + St.uid(); }
-  if (!D().foods[food.id]) D().foods[food.id] = {...food};          // Online-Treffer lokal merken, damit sie offline wieder auftauchen
-  if (entry) Object.assign(entry, {grams: g, meal, name: food.name, brand: food.brand || "", per100: {...food.per100}});
-  else D().food.push({id: St.uid(), date: ui.fday || dkey(), meal, foodId: food.id, name: food.name, brand: food.brand || "", per100: {...food.per100}, grams: g});
+  if (!D().foods[food.id] && food.source !== "recipe") { const {missing, ...keep} = food; D().foods[food.id] = keep; }   // Online- und Basis-Treffer lokal merken, damit sie unter Zuletzt und offline wieder auftauchen
+  const unit = u === "ml" ? {unit: "ml"} : {};
+  if (ui.rpick) {
+    ui.recipe.items.push({name: food.name, per100: {...food.per100}, grams: g, foodId: food.id, ...unit});
+    ui.rpick = false; persist(); openRecipe(); say(tx("{name} zum Rezept hinzugefügt.", {name: food.name})); return;
+  }
+  const meal = $("#fmealsel").value;
+  if (entry) { Object.assign(entry, {grams: g, meal, name: food.name, brand: food.brand || "", per100: {...food.per100}}); if (u === "ml") entry.unit = "ml"; else delete entry.unit; }
+  else D().food.push({id: St.uid(), date: ui.fday || dkey(), meal, foodId: food.id, name: food.name, brand: food.brand || "", per100: {...food.per100}, grams: g, ...unit});
   persist(); ui.fmeal = meal; closeDialog(); if (location.hash.startsWith("#/ernaehrung")) rerender(); else go("#/ernaehrung");
-  say(entry ? tx("{name}, {n} g geändert.", {name: food.name, n: r0(g)}) : tx("{name}, {n} g eingetragen.", {name: food.name, n: r0(g)}));
+  say(entry ? tx("{name}, {n} {u} geändert.", {name: food.name, n: r0(g), u}) : tx("{name}, {n} {u} eingetragen.", {name: food.name, n: r0(g), u}));
+}
+
+/* ---------- Rezepte ----------
+   Ein Rezept ist ein Lebensmittel (source "recipe") mit Zutatenliste. Werte pro 100 g kommen aus den Zutaten und dem
+   Gewicht des fertigen Gerichts (N.recipeValues). Eingetragen wird es wie jedes Lebensmittel, meist in Portionen. */
+function openRecipe() {
+  const r = ui.recipe, raw = r.items.reduce((a, it) => a + it.grams, 0);
+  openDialog(`<h2 id="dlg-h">${r.id ? tx("Rezept bearbeiten") : tx("Neues Rezept")}</h2>
+    <p class="err" role="alert" hidden></p>
+    <label class="field">${tx("Name")} <input id="r-name" data-on="rin" autocomplete="off" value="${esc(r.name)}" placeholder="${tx("z. B. Overnight Oats")}"></label>
+    <h3 class="meta" style="margin:4px 0 6px">${tx("Zutaten")}</h3>
+    ${r.items.length ? `<ul class="plist rlist">${r.items.map((it, i) => `<li class="rrow"><span class="rn"><b>${esc(it.name)}</b><small>${r0(N.macrosFor(it.per100, it.grams).kcal)} kcal</small></span>
+      <label class="rg"><span class="sr">${esc(tx("Menge {name}", {name: it.name}))}</span><input class="r-g" data-ri="${i}" data-on="rin" inputmode="decimal" autocomplete="off" value="${fmt(it.grams)}"></label><span class="ru">${U(it)}</span>
+      <button type="button" class="favtog" data-act="rdel" data-i="${i}" aria-label="${esc(tx("{name} entfernen", {name: it.name}))}"><span aria-hidden="true">×</span></button></li>`).join("")}</ul>` : `<p class="meta">${tx("Noch keine Zutaten.")}</p>`}
+    <button class="btn" data-act="radd" style="margin-bottom:12px">+ ${tx("Zutat hinzufügen")}</button>
+    <div class="pair"><label class="field">${tx("Portionen")} <input id="r-port" data-on="rin" inputmode="numeric" autocomplete="off" value="${r.portions || 1}"></label>
+      <label class="field">${tx("Gewicht fertig (g)")} <input id="r-total" data-on="rin" inputmode="decimal" autocomplete="off" value="${r.total ? fmt(r.total) : ""}" placeholder="${fmt(raw)}"></label></div>
+    <p class="meta" style="margin:-4px 0 10px">${tx("Optional: Wiege das fertige Gericht. Beim Kochen ändert sich das Gewicht (Nudeln nehmen Wasser auf), ohne Angabe zählt die Summe der Zutaten.")}</p>
+    <div class="preview" id="rprev" aria-live="polite"></div>
+    <div class="dlg-actions"><button class="btn" data-act="rcancel">${tx("Abbrechen")}</button><button class="btn primary" data-act="rsave">${tx("Speichern")}</button></div>
+    ${r.id ? `<button class="btn destructive" data-act="rremove" style="margin-top:10px">${tx("Rezept löschen")}</button>` : ""}`, r.items.length ? null : "#r-name");
+  recipePreview();
+}
+function syncRecipe() {
+  const r = ui.recipe; if (!r || !$("#r-name")) return;
+  r.name = $("#r-name").value.trim(); r.portions = Math.max(1, Math.round(num($("#r-port").value)) || 1); r.total = num($("#r-total").value);
+  dlg.querySelectorAll(".r-g").forEach(inp => { const it = r.items[+inp.dataset.ri]; if (it) it.grams = num(inp.value); });
+}
+function recipePreview() {
+  const el = $("#rprev"), r = ui.recipe; if (!el || !r) return;
+  const v = r.items.length ? N.recipeValues(r.items, r.total, r.portions) : null;
+  if (!v) { el.innerHTML = ""; return; }
+  const m = N.macrosFor(v.per100, v.serving);
+  el.innerHTML = `<div><b>${r0(m.kcal)}</b><small>${tx("kcal pro Portion")}</small></div><div><b>${r1(m.p)}</b><small>${tx("Protein g")}</small></div><div><b>${r1(m.c)}</b><small>${tx("Kohlenh. g")}</small></div><div><b>${r1(m.f)}</b><small>${tx("Fett g")}</small></div>`;
+}
+function saveRecipe() {
+  syncRecipe();
+  const r = ui.recipe;
+  if (!r.name) { $("#r-name").focus(); return dlgError(tx("Bitte gib dem Rezept einen Namen.")); }
+  if (!r.items.length) return dlgError(tx("Füg mindestens eine Zutat hinzu."));
+  const bad = r.items.findIndex(it => !(it.grams > 0 && it.grams <= 5000));
+  if (bad >= 0) { const inp = dlg.querySelector(`.r-g[data-ri="${bad}"]`); if (inp) inp.focus(); return dlgError(tx("Bitte prüfe die Menge bei {name} (1 bis 5000).", {name: r.items[bad].name})); }
+  if (r.total && !(r.total >= 1 && r.total <= 20000)) return dlgError(tx("Das Gewicht des fertigen Gerichts muss zwischen 1 und 20000 g liegen."));
+  const v = N.recipeValues(r.items, r.total, r.portions);
+  if (!v || v.per100.kcal > 900) return dlgError(tx("Das ergibt mehr als 900 kcal pro 100 g. Stimmt das Gewicht des fertigen Gerichts?"));
+  const old = r.id && D().foods[r.id];
+  const food = {id: r.id || "r_" + St.uid(), name: r.name.slice(0, 120), brand: "", barcode: "", per100: v.per100, serving: v.serving, source: "recipe",
+    recipe: {items: r.items.map(it => ({...it, per100: {...it.per100}})), portions: r.portions, total: r.total || 0}, ...(old && old.fav ? {fav: true} : {})};
+  D().foods[food.id] = food; persist();
+  const back = r.back; ui.recipe = null;
+  if (back === "add") { ui.ftab = "rec"; openFoodAdd(ui.fmeal || "snack"); }
+  else { opener = null; closeDialog(); rerender(); }
+  toast(tx("Rezept „{name}“ gespeichert: {n} kcal pro Portion.", {name: food.name, n: r0(v.per100.kcal * v.serving / 100)}));
 }
 
 /* ---------- Eigenes Lebensmittel ---------- */
 function openFoodForm(pre = {}, note = "") {
   ui.fentry = null; ui.fnewfav = false; ui.fmissing = null;
-  ui.fedit = pre.id && D().foods[pre.id] ? pre.id : null; ui.fwarned = false; ui.fbarcode = pre.barcode || "";
+  ui.fedit = pre.id && D().foods[pre.id] ? pre.id : null; ui.fwarned = false; ui.fbarcode = pre.barcode || ""; ui.funit = U(pre);
   const v = k => pre.per100 && pre.per100[k] != null ? fmt(Math.round(pre.per100[k] * 10) / 10) : "";
   const fld = (id, label, val) => `<label class="field">${label} <input id="${id}" inputmode="decimal" autocomplete="off" value="${val}"></label>`;
   openDialog(`<h2 id="dlg-h">${ui.fedit ? tx("Lebensmittel bearbeiten") : tx("Neues Lebensmittel")}</h2>
@@ -2042,10 +2140,13 @@ function openFoodForm(pre = {}, note = "") {
     <button type="button" class="btn small" data-act="label" style="margin:0 0 12px">${tx("Nährwerte scannen")}</button>
     <label class="field">${tx("Name")} <input id="fn-name" autocomplete="off" value="${esc(pre.name || "")}"></label>
     <label class="field">${tx("Marke")} <small style="display:inline">${tx("(optional)")}</small><input id="fn-brand" autocomplete="off" value="${esc(pre.brand || "")}"></label>
-    <p class="meta" style="margin:-4px 0 10px">${tx("Nährwerte pro 100 g, wie auf der Verpackung")}</p>
+    <div class="seg" role="group" aria-label="${tx("Einheit")}" style="margin-bottom:10px">
+      <button type="button" data-act="funit" data-v="g" aria-pressed="${ui.funit === "g"}">${tx("Gramm (fest)")}</button>
+      <button type="button" data-act="funit" data-v="ml" aria-pressed="${ui.funit === "ml"}">${tx("Milliliter (Getränk)")}</button></div>
+    <p class="meta" style="margin:-4px 0 10px">${tx("Nährwerte pro 100 {u}, wie auf der Verpackung", {u: `<span class="uu">${ui.funit}</span>`})}</p>
     <div class="pair">${fld("fn-kcal", tx("Energie (kcal)"), v("kcal"))}${fld("fn-p", tx("Protein (g)"), v("p"))}</div>
     <div class="pair">${fld("fn-c", tx("Kohlenhydrate (g)"), v("c"))}${fld("fn-f", tx("Fett (g)"), v("f"))}</div>
-    ${fld("fn-serv", tx("Portion in g (optional)"), pre.serving ? fmt(pre.serving) : "")}
+    <div class="pair">${fld("fn-fib", tx("Ballaststoffe (g, optional)"), v("fib"))}${fld("fn-serv", tx("Portion in {u} (optional)", {u: `<span class="uu">${ui.funit}</span>`}), pre.serving ? fmt(pre.serving) : "")}</div>
     <label class="checkrow"><input type="checkbox" id="fn-fav" ${pre.fav || ui.fnewfav ? "checked" : ""}> ${tx("Als Favorit merken")}</label>
     ${ui.fbarcode ? `<p class="meta">${tx("Barcode: {code}", {code: esc(ui.fbarcode)})}</p>` : ""}
     <div class="dlg-actions"><button class="btn" data-act="close">${tx("Abbrechen")}</button><button class="btn primary" data-act="foodsave">${tx("Speichern")}</button></div>
@@ -2058,15 +2159,16 @@ function saveFood() {
   const empty = (ui.fmissing || []).filter(k => !$("#fn-" + k).value.trim());
   if (empty.length) { $("#fn-" + empty[0]).focus(); return dlgError(tx("Bitte trag {list} ein, notfalls 0, wenn nichts davon enthalten ist.", {list: empty.map(k => MACRO_LABEL[k]()).join(", ")})); }
   const per100 = {kcal: num($("#fn-kcal").value), p: num($("#fn-p").value), c: num($("#fn-c").value), f: num($("#fn-f").value)};
+  if ($("#fn-fib").value.trim()) per100.fib = num($("#fn-fib").value);
   if (per100.kcal <= 0 || per100.kcal > 900) return dlgError(tx("Energie pro 100 g muss zwischen 1 und 900 kcal liegen (reines Fett hat etwa 900)."));
-  if (per100.p + per100.c + per100.f > 100) return dlgError(tx("Protein, Kohlenhydrate und Fett ergeben zusammen mehr als 100 g pro 100 g. Bitte prüfen."));
-  // Plausibilität nach Atwater (4/4/9 kcal pro g). Ballaststoffe und Alkohol erklären kleine Abweichungen.
+  if (per100.p + per100.c + per100.f + (per100.fib || 0) > 100) return dlgError(tx("Protein, Kohlenhydrate und Fett ergeben zusammen mehr als 100 g pro 100 g. Bitte prüfen."));
+  // Plausibilität nach Atwater (4/4/9 kcal pro g, Ballaststoffe 2). Alkohol und fehlende Ballaststoffe erklären kleine Abweichungen.
   const calc = N.atwater(per100);
   if (!ui.fwarned && Math.abs(calc - per100.kcal) > Math.max(25, per100.kcal * 0.2)) {
     ui.fwarned = true;
     return dlgError(tx("Aus den Makros ergeben sich etwa {n} kcal, eingetragen sind {m}. Tippfehler? Zum Speichern trotzdem nochmal tippen.", {n: r0(calc), m: r0(per100.kcal)}));
   }
-  const food = {id: ui.fedit || "f_" + St.uid(), name, brand: $("#fn-brand").value.trim(), barcode: ui.fbarcode, per100, serving: num($("#fn-serv").value), source: "own", ...($("#fn-fav").checked ? {fav: true} : {})};
+  const food = {id: ui.fedit || "f_" + St.uid(), name, brand: $("#fn-brand").value.trim(), barcode: ui.fbarcode, per100, serving: num($("#fn-serv").value), source: "own", ...($("#fn-fav").checked ? {fav: true} : {}), ...(ui.funit === "ml" ? {unit: "ml"} : {})};
   D().foods[food.id] = food; persist(); say(tx("{name} gespeichert.", {name}));
   // Favorit vorab angelegt: zurück zur Favoritenliste, nichts eintragen
   if (ui.fnewfav) { ui.fnewfav = false; ui.ftab = "fav"; openFoodAdd(ui.fmeal || "snack"); return; }
@@ -2081,7 +2183,7 @@ function formState() {
   if (!$("#fn-name")) return null;
   const v = id => $(id).value.trim(), n = id => v(id) === "" ? null : num(v(id));
   return {id: ui.fedit || undefined, name: v("#fn-name"), brand: v("#fn-brand"), barcode: ui.fbarcode, serving: num(v("#fn-serv")), fav: $("#fn-fav").checked,
-    per100: {kcal: n("#fn-kcal"), p: n("#fn-p"), c: n("#fn-c"), f: n("#fn-f")}};
+    per100: {kcal: n("#fn-kcal"), p: n("#fn-p"), c: n("#fn-c"), f: n("#fn-f"), ...(n("#fn-fib") != null ? {fib: n("#fn-fib")} : {})}, ...(ui.funit === "ml" ? {unit: "ml"} : {})};
 }
 function openLabel() {
   // Kommt der Aufruf aus dem Formular, bleiben Name, Marke, Barcode, Portion und Bearbeitungsziel erhalten
@@ -2098,13 +2200,13 @@ function applyLabel() {
   if (!r.found) return dlgError(tx("Keine Nährwerte erkannt. Scanne die ganze Tabelle mit den Wörtern Brennwert, Fett, Kohlenhydrate und Eiweiß."));
   const {pre, fentry, fnewfav} = ui.flabel || {pre: {}};
   const per100 = {...(pre.per100 || {})};
-  ["kcal", "p", "c", "f"].forEach(k => { if (r.per100[k] != null) per100[k] = r.per100[k]; });
+  ["kcal", "p", "c", "f", "fib"].forEach(k => { if (r.per100[k] != null) per100[k] = r.per100[k]; });
   const missing = ["kcal", "p", "c", "f"].filter(k => per100[k] == null);
   const parts = [tx("Aus der Tabelle gelesen. Vergleiche jede Zahl mit der Packung, bevor du speicherst.")];
   if (missing.length) parts.push(tx("Nicht erkannt: {list}. Bitte selbst eintragen.", {list: missing.map(k => MACRO_LABEL[k]()).join(", ")}));
-  if (r.ml) parts.push(tx("Die Werte gelten pro 100 ml. SATZ rechnet sie wie 100 g."));
+  if (r.ml) parts.push(tx("Die Werte gelten pro 100 ml, die Einheit steht darum auf Milliliter."));
   parts.push(tx("Trag unter „Portion“ die Packungs- oder Portionsgröße ein, dann kannst du in Portionen eintragen."));
-  openFoodForm({...pre, per100}, parts.join(" "));
+  openFoodForm({...pre, per100, ...(r.ml ? {unit: "ml"} : {})}, parts.join(" "));
   ui.fentry = fentry || null; ui.fnewfav = !!fnewfav; ui.fmissing = missing.length ? missing : null; ui.flabel = null;
   const focus = missing.length ? "#fn-" + missing[0] : !pre.name ? "#fn-name" : "#fn-serv";
   const el = $(focus); if (el) el.focus();
@@ -2308,6 +2410,19 @@ Object.assign(A, {
   quicksave: () => saveQuick(),
   amountsave: () => saveAmount(),
   newfood: () => openFoodForm({name: (ui.fq || "").trim()}),
+  funit: t => { ui.funit = t.dataset.v; dlg.querySelectorAll('[data-act="funit"]').forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === ui.funit))); dlg.querySelectorAll(".uu").forEach(e => { e.textContent = ui.funit; }); },
+  newrecipe: () => { ui.recipe = {name: (ui.fq || "").trim(), items: [], portions: 1, total: 0, back: "add"}; openRecipe(); },
+  meal2recipe: t => { const k = ui.fday || dkey(); ui.recipe = {name: "", items: D().food.filter(e => e.date === k && e.meal === t.dataset.m).map(e => ({name: e.name, per100: {...e.per100}, grams: e.grams, ...(e.foodId ? {foodId: e.foodId} : {}), ...(e.unit === "ml" ? {unit: "ml"} : {})})), portions: 1, total: 0}; openRecipe(); },
+  recipeedit: () => { const f = D().foods[ui.famount.food.id]; if (!f || !f.recipe) return; ui.recipe = {id: f.id, name: f.name, items: f.recipe.items.map(it => ({...it, per100: {...it.per100}})), portions: f.recipe.portions, total: f.recipe.total}; openRecipe(); },
+  radd: () => { syncRecipe(); ui.rpick = true; openFoodAdd(ui.fmeal || "snack"); },
+  rdel: t => { syncRecipe(); const it = ui.recipe.items.splice(+t.dataset.i, 1)[0]; openRecipe(); say(tx("{name} entfernt.", {name: it.name})); const b = $('[data-act="radd"]'); if (b) b.focus(); },
+  rsave: () => saveRecipe(),
+  rcancel: () => { ui.recipe = null; ui.rpick = false; closeDialog(); },
+  rremove: () => {
+    const id = ui.recipe.id, f = D().foods[id], snap = St.snapshot();
+    delete D().foods[id]; persist(); ui.recipe = null; opener = null; closeDialog(); rerender();
+    toast(tx("Rezept „{name}“ gelöscht. Einträge im Tagebuch bleiben.", {name: f.name}), () => { St.restore(snap); rerender(); });
+  },
   label: () => openLabel(),
   labelparse: () => applyLabel(),
   labelback: () => { const l = ui.flabel; ui.flabel = null; if (l && l.pre && l.pre.name !== undefined) { openFoodForm(l.pre); ui.fentry = l.fentry || null; ui.fnewfav = !!l.fnewfav; ui.fmissing = l.fmissing || null; } else openFoodAdd(ui.fmeal || "snack"); },
@@ -2344,6 +2459,7 @@ document.addEventListener("input", ev => {
   const k = ev.target.dataset.on;
   if (k === "fq") { ui.fq = ev.target.value; ui.foff = null; ui.foffState = ""; renderFoodResults(); }
   if (k === "fgrams") { syncPort(); updatePreview(); }
+  if (k === "rin") { syncRecipe(); recipePreview(); }
   if (k === "fport") { const f = ui.famount && ui.famount.food, n = num(ev.target.value); if (f && f.serving) $("#fgrams").value = n ? fmt(Math.round(n * f.serving * 10) / 10) : ""; updatePreview(); }
 });
 document.addEventListener("change", ev => {

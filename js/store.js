@@ -572,7 +572,13 @@ const optNum = (v, lo, hi, def) => typeof v === "number" && isFinite(v) && v >= 
 const arr = (v, what) => Array.isArray(v) ? v : bad(tx("{what} fehlt.", {what: tx(what)}));
 const iso = (v, what) => typeof v === "string" && !isNaN(new Date(v)) ? v : bad(tx("Ungültiges Datum bei {what}.", {what: tx(what)}));
 const day = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : bad(tx("Ungültiges Datum."));
-const per100 = v => ({kcal: num(v && v.kcal, 0, 900, "kcal"), p: num(v.p, 0, 100, "Protein"), c: num(v.c, 0, 100, "Kohlenhydrate"), f: num(v.f, 0, 100, "Fett")});
+// Ab 0.13: Ballaststoffe (fib) optional, Einheit ml für Getränke, Rezepte mit Zutatenliste
+const per100 = v => ({kcal: num(v && v.kcal, 0, 900, "kcal"), p: num(v.p, 0, 100, "Protein"), c: num(v.c, 0, 100, "Kohlenhydrate"), f: num(v.f, 0, 100, "Fett"),
+  ...(typeof v.fib === "number" && isFinite(v.fib) && v.fib >= 0 && v.fib <= 100 ? {fib: v.fib} : {})});
+const unitOf = o => o && o.unit === "ml" ? {unit: "ml"} : {};
+const recipeOf = r => r && typeof r === "object" && Array.isArray(r.items) ? {recipe: {
+  items: r.items.slice(0, 60).map(it => ({name: str(it.name, 120) || "Zutat", per100: per100(it.per100 || {}), grams: num(it.grams, 0, 5000, "Menge"), ...(typeof it.foodId === "string" && ID.test(it.foodId) ? {foodId: it.foodId} : {}), ...unitOf(it)})),
+  portions: Math.round(optNum(r.portions, 1, 50, 1)), total: optNum(r.total, 0, 20000, 0)}} : {};
 export function sanitizeImport(d) {
   if (!d || typeof d !== "object" || d.version !== VERSION) bad(tx("Keine SATZ-Sicherung dieser Version."));
   const exercises = {};
@@ -613,9 +619,9 @@ export function sanitizeImport(d) {
   const measures = arr(d.measures || [], "Körpermaße").map(m => ({date: day(m.date),
     m: Object.fromEntries(Object.entries(m.m || {}).filter(([k, v]) => MEASURE_IDS.has(k) && typeof v === "number" && isFinite(v) && v >= 10 && v <= 250))}));
   const foods = {};
-  for (const [k, f] of Object.entries(d.foods || {})) { id(k, "Lebensmittel"); foods[k] = {id: k, name: str(f.name, 120) || "Lebensmittel", brand: str(f.brand, 80), barcode: /^\d{0,14}$/.test(f.barcode || "") ? f.barcode || "" : "", per100: per100(f.per100), serving: optNum(f.serving, 0, 5000, 0), source: f.source === "off" ? "off" : "own", ...(f.fav ? {fav: true} : {})}; }
+  for (const [k, f] of Object.entries(d.foods || {})) { id(k, "Lebensmittel"); foods[k] = {id: k, name: str(f.name, 120) || "Lebensmittel", brand: str(f.brand, 80), barcode: /^\d{0,14}$/.test(f.barcode || "") ? f.barcode || "" : "", per100: per100(f.per100), serving: optNum(f.serving, 0, 5000, 0), source: ["off", "base", "recipe"].includes(f.source) ? f.source : "own", ...(f.fav ? {fav: true} : {}), ...unitOf(f), ...(f.source === "recipe" ? recipeOf(f.recipe) : {})}; }
   const food = arr(d.food || [], "Tagebuch").map(e => ({id: id(e.id, "Eintrag"), date: day(e.date), meal: ["fruehstueck", "mittag", "abend", "snack"].includes(e.meal) ? e.meal : "snack",
-    foodId: optId(e.foodId, "Eintrag"), name: str(e.name, 120) || "Lebensmittel", brand: str(e.brand, 80), per100: per100(e.per100), grams: num(e.grams, 0, 5000, "Menge"), ...(e.quick ? {quick: true} : {})}));
+    foodId: optId(e.foodId, "Eintrag"), name: str(e.name, 120) || "Lebensmittel", brand: str(e.brand, 80), per100: per100(e.per100), grams: num(e.grams, 0, 5000, "Menge"), ...(e.quick ? {quick: true} : {}), ...unitOf(e)}));
   const pauses = [...new Set(arr(d.pauses || [], "Pausenwochen").filter(v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)))].sort();
   const activePlanId = d.activePlanId && plans.some(p => p.id === d.activePlanId) ? d.activePlanId : plans[0]?.id || null;
   const dayPlan = {};
