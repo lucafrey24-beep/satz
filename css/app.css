@@ -9,7 +9,7 @@
   --label:#000000; --label-2:#6C6C70; --sep:rgba(60,60,67,.29);
   --tint:#00703A; --on-tint:#FFFFFF; --rest:#4745C2; --rest-bg:rgba(94,92,230,.14); --tint-soft:rgba(0,112,58,.12); --fill-btn:rgba(120,120,128,.12);
   --red:#C00013; --green:#1F7A35; --orange:#C93400; --focus:#0A60FF;
-  --glass:rgba(255,255,255,.72); --glass-border:rgba(0,0,0,.08); --shadow:0 8px 32px rgba(0,0,0,.12);
+  --glass:rgba(255,255,255,.72); --glass-tabs:rgba(255,255,255,.55); --glass-border:rgba(0,0,0,.08); --shadow:0 8px 32px rgba(0,0,0,.12);
   --r:12px; --r-lg:16px;
   color-scheme:light;
 }
@@ -19,7 +19,7 @@
     --label:#FFFFFF; --label-2:#AEAEB2; --sep:rgba(84,84,88,.65);
     --tint:#00C46A; --on-tint:#000000; --rest:#B4B3FF; --rest-bg:rgba(94,92,230,.30); --tint-soft:rgba(0,196,106,.16); --fill-btn:rgba(120,120,128,.28);
     --red:#FF8078; --green:#30D158; --orange:#FFB340; --focus:#64A0FF;
-    --glass:rgba(30,30,32,.72); --glass-border:rgba(255,255,255,.1); --shadow:0 8px 32px rgba(0,0,0,.5);
+    --glass:rgba(30,30,32,.72); --glass-tabs:rgba(30,30,32,.55); --glass-border:rgba(255,255,255,.1); --shadow:0 8px 32px rgba(0,0,0,.5);
     color-scheme:dark;
   }
 }
@@ -28,12 +28,12 @@
   --label:#FFFFFF; --label-2:#AEAEB2; --sep:rgba(84,84,88,.65);
   --tint:#00C46A; --on-tint:#000000; --rest:#B4B3FF; --rest-bg:rgba(94,92,230,.30); --tint-soft:rgba(0,196,106,.16); --fill-btn:rgba(120,120,128,.28);
   --red:#FF8078; --green:#30D158; --orange:#FFB340; --focus:#64A0FF;
-  --glass:rgba(30,30,32,.72); --glass-border:rgba(255,255,255,.1); --shadow:0 8px 32px rgba(0,0,0,.5);
+  --glass:rgba(30,30,32,.72); --glass-tabs:rgba(30,30,32,.55); --glass-border:rgba(255,255,255,.1); --shadow:0 8px 32px rgba(0,0,0,.5);
   color-scheme:dark;
 }
 /* „Kontrast erhöhen“ wie in den iOS-Bedienungshilfen */
-:root[data-contrast="high"]{ --label-2:var(--label); --sep:var(--label); --glass:var(--card); }
-@media (prefers-contrast: more){ :root{ --sep:var(--label-2); --glass:var(--card); } }
+:root[data-contrast="high"]{ --label-2:var(--label); --sep:var(--label); --glass:var(--card); --glass-tabs:var(--card); }
+@media (prefers-contrast: more){ :root{ --sep:var(--label-2); --glass:var(--card); --glass-tabs:var(--card); } }
 
 *{box-sizing:border-box}
 /* Dynamic Type: -apple-system-body folgt der Textgröße aus den iPhone-Einstellungen (Basis 17 pt) */
@@ -47,7 +47,7 @@ button{cursor:pointer}
 a{color:var(--tint); text-decoration:none}
 :focus-visible{outline:3px solid var(--focus); outline-offset:2px; border-radius:6px}
 @media (prefers-reduced-motion: reduce){*{transition:none!important; animation:none!important; scroll-behavior:auto!important}}
-@media (prefers-reduced-transparency: reduce){ :root{ --glass:var(--card); } }
+@media (prefers-reduced-transparency: reduce){ :root{ --glass:var(--card); --glass-tabs:var(--card); } }
 .sr{position:absolute!important; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 .num{font-variant-numeric:tabular-nums; font-feature-settings:"tnum"}
 .skip{position:absolute; left:8px; top:-60px; z-index:30; background:var(--tint); color:var(--on-tint); padding:12px 16px; border-radius:var(--r)}
@@ -71,7 +71,7 @@ main:focus{outline:none}
 /* Schwebende Tab-Bar (Liquid Glass). Die Pille gleitet zum aktiven Tab und lässt sich mit dem Finger ziehen. */
 .tabs{position:fixed; z-index:15; left:50%; transform:translateX(-50%); bottom:calc(10px + env(safe-area-inset-bottom));
   width:min(560px, calc(100vw - 24px)); display:grid; grid-template-columns:repeat(5,1fr); padding:4px; border-radius:32px;
-  background:var(--glass); -webkit-backdrop-filter:saturate(180%) blur(24px); backdrop-filter:saturate(180%) blur(24px);
+  background:var(--glass-tabs); -webkit-backdrop-filter:saturate(180%) blur(8px); backdrop-filter:saturate(180%) blur(8px);
   border:.5px solid var(--glass-border); box-shadow:var(--shadow); touch-action:none; -webkit-user-select:none; user-select:none}
 .tabs .pill{position:absolute; top:4px; bottom:4px; left:4px; width:calc((100% - 8px) / 5); border-radius:28px; background:var(--fill);
   pointer-events:none; transform:translateX(0); transition:transform .5s cubic-bezier(.25,1.35,.45,1), scale .2s ease}
@@ -502,7 +502,7 @@ dialog .exfig{background:var(--card-2)}
 .mini small{color:var(--label-2); font-size:.82rem; font-variant-numeric:tabular-nums}
 .mini.resting small{color:var(--tint); font-weight:600}
 .mini .mi-up{color:var(--label-2)}
-.mini .mi-bar{position:absolute; left:0; bottom:0; height:3px; background:var(--tint); width:0; transition:width 1s linear}
+.mini .mi-bar{position:absolute; left:0; bottom:0; height:3px; width:100%; background:var(--tint); transform-origin:left; transform:scaleX(0)}
 body.hasmini main:not(.modal){padding-bottom:calc(180px + env(safe-area-inset-bottom))}
 body.hasmini main:not(.modal) .actionbar{bottom:calc(150px + env(safe-area-inset-bottom))}
 body.hasmini main:not(.modal):has(.actionbar){padding-bottom:calc(230px + env(safe-area-inset-bottom))}
@@ -743,7 +743,7 @@ h2.sec .ibtn{font-size:1rem; text-transform:none}
 .restslot.on .rs-l{flex:none; color:var(--label); font-weight:600}
 .restslot .rs-n{flex:1; font-size:1.9rem; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-.02em; line-height:1}
 .restslot .btn.small{width:auto; flex:none; min-height:44px; padding-top:0; padding-bottom:0}
-.restslot .rs-bar{position:absolute; left:0; bottom:0; height:3px; background:var(--tint); width:100%; transition:width 1s linear}
+.restslot .rs-bar{position:absolute; left:0; bottom:0; height:3px; background:var(--tint); width:100%; transform-origin:left}
 .modebar{display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:var(--tint-soft); border-radius:var(--r); padding:4px 4px 4px 14px; margin:0 0 10px}
 .modebar .linkbtn{min-height:44px}
 .rirrow{display:flex; align-items:center; gap:10px; margin:0 0 4px}

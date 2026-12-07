@@ -1,6 +1,18 @@
 {
- "version": "0.13.0",
+ "version": "0.13.1",
  "notes": [
+  {
+   "v": "0.13.1",
+   "date": "2026-12-07",
+   "de": [
+    "Der Pausenbalken läuft jetzt flüssig ab, auch in der kleinen Anzeige über der Tab-Leiste.",
+    "Die Tab-Leiste unten ist leicht durchsichtig. Mit „Transparenz reduzieren“ oder „Kontrast erhöhen“ bleibt sie deckend."
+   ],
+   "en": [
+    "The rest bar now runs down smoothly, also in the small bar above the tabs.",
+    "The tab bar at the bottom is slightly see-through. With “Reduce Transparency” or “Increase Contrast” it stays solid."
+   ]
+  },
   {
    "v": "0.13.0",
    "date": "2026-12-06",
