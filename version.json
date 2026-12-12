@@ -1,6 +1,20 @@
 {
- "version": "0.13.3",
+ "version": "0.14.0",
  "notes": [
+  {
+   "v": "0.14.0",
+   "date": "2026-12-12",
+   "de": [
+    "Training aufgeräumt: Das Ziel steht direkt bei den Wiederholungen, die Satzliste zeigt in einer grauen Spalte, was du letztes Mal geschafft hast, und der Speichern-Knopf sagt, welche Pause danach kommt.",
+    "Tippe auf den Fortschrittsbalken für die Übersicht. Dort fügst du mit „+ Übung für heute“ spontan eine Übung hinzu. Am Ende fragt SATZ, ob sie in den Plan soll.",
+    "Gewichtsfindung lässt sich unter Mehr → Training auf „Nur auf Knopfdruck“ stellen. Auf „Heute“ zeigt der Knopf „Training fortsetzen“ jetzt Übung und Pause."
+   ],
+   "en": [
+    "Cleaner workout screen: the target sits next to the reps, the set list shows last time's result in a grey column, and the save button tells you which rest follows.",
+    "Tap the progress bar for the overview. Add an exercise on the fly with “+ Exercise for today”. At the end SATZ asks whether it should join the plan.",
+    "Weight finding can be set to “Only on request” under More → Training. On Today, the “Continue workout” button now shows exercise and rest."
+   ]
+  },
   {
    "v": "0.13.3",
    "date": "2026-12-12",
