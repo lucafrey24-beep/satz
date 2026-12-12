@@ -747,6 +747,23 @@ h2.sec .ibtn{font-size:1rem; text-transform:none}
 .restslot .rs-n{flex:1; font-size:1.9rem; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-.02em; line-height:1}
 .restslot .btn.small{width:auto; flex:none; min-height:44px; padding-top:0; padding-bottom:0}
 .restslot .rs-bar{position:absolute; left:0; bottom:0; height:3px; background:var(--tint); width:100%; transform-origin:left}
+/* Ab 0.13.3: Laufende Pause groß, mit Uhrzeit des Endes; letzte 10 s färbt sich die Fläche */
+.restslot.on{flex-direction:column; align-items:stretch; gap:2px; padding:10px 10px 12px 16px}
+.restslot.on .rs-top{display:flex; align-items:baseline; justify-content:space-between; gap:8px; flex-wrap:wrap}
+.restslot.on .rs-at{font-size:1rem; font-weight:600; color:var(--label-2)}
+.restslot.on .rs-main{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.restslot.on .rs-n{font-size:3.2rem; font-weight:700; line-height:1.05}
+.restslot.on.ending{background:var(--tint); color:var(--on-tint)}
+.restslot.on.ending .rs-l, .restslot.on.ending .rs-at, .restslot.on.ending .rs-n{color:var(--on-tint)}
+.restslot.on.ending .btn.small{background:rgba(255,255,255,.22); color:var(--on-tint)}
+.restslot.on.ending .rs-bar{background:var(--on-tint)}
+:root[data-contrast="high"] .restslot.on.ending{outline:2px solid var(--label)}
+/* Während der Pause tritt das Ziel zurück */
+#view:has(.restslot.on) .target .tv{font-size:1.25rem}
+.mutehint{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px}
+.mutehint .linkbtn{font-weight:600}
+/* Trainingsdauer unter dem Tagesnamen in der Kopfzeile */
+.appbar .ctx .elapsed{display:block; font-size:.75rem; font-weight:500; color:var(--label-2); line-height:1.2}
 .modebar{display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:var(--tint-soft); border-radius:var(--r); padding:4px 4px 4px 14px; margin:0 0 10px}
 .modebar .linkbtn{min-height:44px}
 .rirrow{display:flex; align-items:center; gap:10px; margin:0 0 4px}

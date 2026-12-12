@@ -21,7 +21,7 @@ const iB = (title, html) => { INFOS[title] = html; return `<button type="button"
 const iL = (title, html) => { INFOS[title] = html; return `<button type="button" class="ilink" data-act="info" data-t="${esc(title)}" aria-haspopup="dialog">${ICO}<span>${esc(title)}</span></button>`; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const D = () => St.S;
-export const APP_VERSION = "0.13.2";
+export const APP_VERSION = "0.13.3";
 const ui = {day: null, eday: 0, summary: false, key: "", kg: 0, reps: 8, rir: null, draft: null, draftNew: false, pq: "", pm: "", kit: "", exq: "", histEx: ""};
 const fmt = St.fmt;
 const scheme = sl => `${sl.sets}×${sl.min}–${sl.max}${St.ex(sl.exId).unit === "s" ? " s" : ""}`;
@@ -170,7 +170,7 @@ function renderBar(training, name, sub) {
   const a = D().active, back = BACK[name] || (name === "mehr" && sub ? ["#/mehr", "Mehr"] : null);
   bar.classList.remove("titled");
   bar.innerHTML = training && a
-    ? `<span class="navl"><button class="navbtn minbtn" data-act="mini" aria-label="${tx("Training verkleinern, Timer läuft weiter")}"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="navbtn" data-act="end">${tx("Beenden")}</button></span><span class="ctx">${esc(lib(a.dayName))}</span>
+    ? `<span class="navl"><button class="navbtn minbtn" data-act="mini" aria-label="${tx("Training verkleinern, Timer läuft weiter")}"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="navbtn" data-act="end">${tx("Beenden")}</button></span><span class="ctx">${esc(lib(a.dayName))}<small class="elapsed num" id="elapsed" aria-hidden="true">${elapsedText()}</small></span>
        <button class="navbtn strong" data-act="overview" aria-haspopup="dialog">${tx("Übersicht")}</button>`
     : back
       ? `<a class="navbtn back" href="${back[0]}"><span aria-hidden="true">‹</span> ${tx(back[1])}<span class="sr"> ${tx("(zurück)")}</span></a><span class="ctx" id="barTitle" aria-hidden="true"></span><span class="navspace" aria-hidden="true"></span>`
@@ -819,8 +819,13 @@ function recentList(e) {
 }
 // Fester Platz für die Pause: gleiche Höhe mit und ohne laufenden Timer, damit nichts springt
 function restSlot(resting, form, st, it) {
-  if (resting) return `<div class="restslot on" role="group" aria-label="${tx("Pause")}"><span class="rs-l">${tx("Pause")}</span><span class="num rs-n" id="rt" aria-hidden="true">${restLeft()}</span>
-    <button class="btn small" data-act="rest30">+30 s</button><button class="btn small" data-act="skiprest">${tx("Beenden")}</button><i class="rs-bar" id="rtbar" aria-hidden="true"></i></div>`;
+  // Ab 0.13.3: Während der Pause ist die Restzeit das größte Element, dazu die Uhrzeit des Pausenendes
+  // (ein Blick auf die Sperrbildschirm-Uhr reicht). In den letzten 10 s färbt sich die ganze Fläche.
+  if (resting) return `<div class="restslot on${restEnding() ? " ending" : ""}" id="restslot" role="group" aria-label="${tx("Pause")}">
+    <div class="rs-top"><span class="rs-l">${tx("Pause")}</span><span class="rs-at num" id="rtat">${tx("weiter um {t}", {t: restAt()})}</span></div>
+    <div class="rs-main"><span class="num rs-n" id="rt" aria-hidden="true">${restLeft()}</span>
+    <button class="btn small" data-act="rest30">+30 s</button><button class="btn small" data-act="skiprest">${tx("Beenden")}</button></div><i class="rs-bar" id="rtbar" aria-hidden="true"></i></div>
+    ${D().settings.sound && !D().settings.muteHintDone ? `<p class="note mutehint">${tx("Die Glocke hörst du nur, wenn der Stummschalter am iPhone nicht auf lautlos steht. Schau sonst auf „weiter um“: Die Uhrzeit siehst du auch auf dem Sperrbildschirm.")} <button type="button" class="linkbtn" data-act="mutehintok">${tx("Verstanden")}</button></p>` : ""}`;
   const a = D().active, sn = form && st === "work" ? St.ssNext(a, a.idx) : null;
   if (sn && !sn.wrap) return `<div class="restslot"><span class="rs-l">${tx("Danach direkt: {name}", {name: esc(exName(St.ex(a.queue[sn.idx].exId)))})}</span></div>`;
   const r = !form ? 0 : st === "warm" ? (ui.mode === "find" ? 90 : 60) : st === "drop" ? 0 : it.rest;
@@ -883,6 +888,21 @@ function restLeft() {
   const s = Math.max(0, Math.ceil((D().active.restEnd - Date.now()) / 1000));
   return fmtSec(s);
 }
+// Uhrzeit des Pausenendes, z. B. 18:42
+const restAt = () => new Date(D().active.restEnd).toLocaleTimeString(L(), {hour: "2-digit", minute: "2-digit"});
+const restEnding = () => { const a = D().active, left = a ? a.restEnd - Date.now() : 0; return left > 0 && left <= 10000; };
+// Bisherige Trainingsdauer für die Kopfzeile
+function elapsedText() {
+  const a = D().active; if (!a || !a.start) return "";
+  const m = Math.max(0, Math.floor((Date.now() - new Date(a.start)) / 60000));
+  return m < 60 ? tx("{n} Min.", {n: m}) : tx("{h}:{m} Std.", {h: Math.floor(m / 60), m: String(m % 60).padStart(2, "0")});
+}
+// Anzeige der laufenden Pause auffrischen (Restzeit, Uhrzeit, Färbung der letzten 10 s)
+function refreshRest() {
+  const el = $("#rt"); if (el) el.textContent = restLeft();
+  const at = $("#rtat"); if (at) at.textContent = tx("weiter um {t}", {t: restAt()});
+  const slot = $("#restslot"); if (slot) slot.classList.toggle("ending", restEnding());
+}
 let lastRestState = false;
 // Pausenbalken (0.12.2): läuft flüssig statt sekundenweise. Eine lineare Web-Animation von der aktuellen Restzeit
 // bis 0 übernimmt der Browser selbst; neu gestartet wird nur, wenn sich Pausenende oder -länge ändern (+30 s, neue Pause).
@@ -903,9 +923,10 @@ const syncRestBars = () => { syncRestBar($("#rtbar")); if (!mini.hidden) syncRes
 document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") return; document.querySelectorAll("#rtbar, #mini .mi-bar").forEach(b => { b.dataset.k = "-"; }); syncRestBars(); });
 setInterval(() => {
   const a = D() && D().active;
+  const el2 = $("#elapsed"); if (el2 && a) el2.textContent = elapsedText();
   if (!a || !a.restEnd) return;
-  const left = a.restEnd - Date.now(), el = $("#rt");
-  if (left > 0) { if (el) el.textContent = restLeft(); syncRestBar($("#rtbar")); lastRestState = true; updateMini(); return; }
+  const left = a.restEnd - Date.now();
+  if (left > 0) { refreshRest(); syncRestBar($("#rtbar")); lastRestState = true; updateMini(); return; }
   a.restEnd = 0; persist();
   if (lastRestState) {
     say(tx("Pause vorbei.")); if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
@@ -926,7 +947,7 @@ function miniText() {
   const i = St.firstOpen(a, a.idx) < 0 ? -1 : a.idx, it = i >= 0 ? a.queue[i] : null;
   const resting = a.restEnd > Date.now();
   const name = it ? exName(St.ex(it.exId)) : tx("Alle Übungen erledigt");
-  const sub = resting ? tx("Pause · noch {t}", {t: restLeft()}) : it ? tx("Satz {n} von {m} · bereit", {n: Math.min(St.workFor(a, i).length + 1, St.targetSets(it)), m: St.targetSets(it)}) : tx("Zum Speichern öffnen");
+  const sub = resting ? tx("Pause · noch {t} · weiter um {at}", {t: restLeft(), at: restAt()}) : it ? tx("Satz {n} von {m} · bereit", {n: Math.min(St.workFor(a, i).length + 1, St.targetSets(it)), m: St.targetSets(it)}) : tx("Zum Speichern öffnen");
   return {name, sub, resting};
 }
 function renderMini() {
@@ -1627,7 +1648,8 @@ const A = {
     ui.key = ""; persist(); rerender(); view.querySelector("h1").focus();
     toast(tx("{name} ausgelassen.", {name}), () => { a.queue[i].skipped = false; a.idx = i; ui.summary = false; ui.key = ""; persist(); rerender(); view.querySelector("h1").focus(); });
   },
-  rest30: () => { const a = D().active; a.restEnd += 30000; a.restTotal = (a.restTotal || 0) + 30; scheduleBeep((a.restEnd - Date.now()) / 1000); persist(); const el = $("#rt"); if (el) el.textContent = restLeft(); syncRestBars(); say(tx("Pause verlängert, noch {t} Sekunden.", {t: restLeft().replace(":", " " + tx("Minuten") + " ")})); },
+  rest30: () => { const a = D().active; a.restEnd += 30000; a.restTotal = (a.restTotal || 0) + 30; scheduleBeep((a.restEnd - Date.now()) / 1000); persist(); refreshRest(); syncRestBars(); say(tx("Pause verlängert, noch {t} Sekunden.", {t: restLeft().replace(":", " " + tx("Minuten") + " ")})); },
+  mutehintok: t => { D().settings.muteHintDone = true; persist(); const n = t.closest(".mutehint"); if (n) n.remove(); },
   skiprest: () => { D().active.restEnd = 0; lastRestState = false; cancelBeep(); readSetInputs(); persist(); rerender("#saveset"); },
   overview: () => openOverview(),
   mini: () => minimize(),

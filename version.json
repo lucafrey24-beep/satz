@@ -1,6 +1,20 @@
 {
- "version": "0.13.2",
+ "version": "0.13.3",
  "notes": [
+  {
+   "v": "0.13.3",
+   "date": "2026-12-12",
+   "de": [
+    "In der Pause steht jetzt die Uhrzeit, wann es weitergeht („weiter um 18:42“), auch in der kleinen Anzeige über der Tab-Leiste. Ein Blick auf den Sperrbildschirm reicht.",
+    "Die Restzeit ist während der Pause groß, in den letzten 10 Sekunden färbt sich die ganze Fläche.",
+    "Oben im Training siehst du, wie lange du schon trainierst."
+   ],
+   "en": [
+    "During rest you now see the time to resume (“resume at 18:42”), also in the small bar above the tabs. A glance at the lock screen is enough.",
+    "The remaining time is large during rest, and the whole area changes colour in the last 10 seconds.",
+    "The top of the workout shows how long you have been training."
+   ]
+  },
   {
    "v": "0.13.2",
    "date": "2026-12-12",
