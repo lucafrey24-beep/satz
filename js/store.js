@@ -25,14 +25,28 @@ export let recovered = null;   // {key, reason} wenn Altdaten gesichert wurden
 // 1. Vor dem ersten Start einer neuen App-Version wird der komplette alte Stand als Kopie abgelegt (die letzten 3 bleiben).
 // 2. migrate() darf Trainings nie verändern. Passiert es doch, werden die Trainings aus dem geladenen Stand zurückgeschrieben.
 const UPD = KEY + "-vor-update-";
+// Nur bei echtem Platzmangel Kopien opfern, nie bei anderen Fehlern
+const isQuota = e => e && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED" || e.code === 22 || e.code === 1014);
 export const updateBackups = () => Object.keys(localStorage).filter(k => k.startsWith(UPD)).sort().reverse();
+// Ab 0.13.2: Die Kopie bettet die Daten direkt ein ("data") statt als escapten Text ("raw"). Das spart Platz und ist
+// verlustfrei, weil raw selbst gültiges JSON ist. Ältere Kopien mit "raw" bleiben lesbar.
 function backupBeforeUpdate(raw, from, to) {
   const key = `${UPD}${new Date().toISOString().slice(0, 19)}`;
-  try { localStorage.setItem(key, JSON.stringify({from: from || "vor 0.8.2", to, raw})); } catch (e) { return; }
+  const val = `{"from":${JSON.stringify(from || "vor 0.8.2")},"to":${JSON.stringify(to)},"data":${raw}}`;
+  // Ist der Speicher voll, weicht zuerst die älteste Kopie. Die neue Kopie ist wertvoller als die älteste.
+  for (;;) {
+    try { localStorage.setItem(key, val); break; }
+    catch (e) { const old = updateBackups().filter(k => k !== key); if (!isQuota(e) || !old.length) return; localStorage.removeItem(old[old.length - 1]); }
+  }
   updateBackups().slice(3).forEach(k => localStorage.removeItem(k));
 }
+// Liest eine Update-Kopie, egal ob altes ("raw") oder neues Format ("data")
+export function readUpdateBackup(key) {
+  const b = JSON.parse(localStorage.getItem(key));
+  return {from: b.from, to: b.to, data: b.data !== undefined ? b.data : JSON.parse(b.raw)};
+}
 export function restoreUpdateBackup(key) {
-  const b = JSON.parse(localStorage.getItem(key)); const d = JSON.parse(b.raw);
+  const d = readUpdateBackup(key).data;
   if (!valid(d)) throw new Error(tx("Sicherung unlesbar"));
   S = keepLang(d); migrate(); save();
 }
@@ -94,8 +108,26 @@ export function valid(d) {
   return d && d.version === VERSION && d.exercises && Array.isArray(d.plans) && Array.isArray(d.sessions) && d.settings;
 }
 
+// Speichern hat Vorrang vor den Update-Kopien: Ist der Speicher voll, wird die älteste Kopie gelöscht und neu versucht.
+// Die aktuellen Daten enthalten alles, was in der Kopie steht, plus das Neue. droppedBackups zählt mit, damit die App es sagen kann.
+export let droppedBackups = 0;
 export function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch (e) { return false; }
+  const val = JSON.stringify(S);
+  for (;;) {
+    try { localStorage.setItem(KEY, val); return true; }
+    catch (e) { const old = updateBackups(); if (!isQuota(e) || !old.length) return false; localStorage.removeItem(old[old.length - 1]); droppedBackups++; }
+  }
+}
+// Belegter Speicher in Zeichen (Schlüssel + Werte aller Einträge dieser Website). Safari erlaubt pro Website etwa 5 MB;
+// je nach Zählweise (1 oder 2 Byte pro Zeichen) passen 2,5 bis 5 Mio. Zeichen. Gerechnet wird vorsichtig mit 2,5 Mio.
+export const STORAGE_LIMIT = 2.5e6;
+export function storageUse() {
+  let total = 0, backups = 0, own = 0;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i), n = k.length + (localStorage.getItem(k) || "").length;
+    total += n; if (k.startsWith(UPD)) backups += n; else if (k === KEY) own += n;
+  }
+  return {total, backups, own, share: total / STORAGE_LIMIT};
 }
 
 export function replaceAll(data) { S = keepLang(data); migrate(); save(); }

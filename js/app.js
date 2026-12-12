@@ -21,7 +21,7 @@ const iB = (title, html) => { INFOS[title] = html; return `<button type="button"
 const iL = (title, html) => { INFOS[title] = html; return `<button type="button" class="ilink" data-act="info" data-t="${esc(title)}" aria-haspopup="dialog">${ICO}<span>${esc(title)}</span></button>`; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const D = () => St.S;
-export const APP_VERSION = "0.13.1";
+export const APP_VERSION = "0.13.2";
 const ui = {day: null, eday: 0, summary: false, key: "", kg: 0, reps: 8, rir: null, draft: null, draftNew: false, pq: "", pm: "", kit: "", exq: "", histEx: ""};
 const fmt = St.fmt;
 const scheme = sl => `${sl.sets}×${sl.min}–${sl.max}${St.ex(sl.exId).unit === "s" ? " s" : ""}`;
@@ -57,7 +57,11 @@ function toast(msg, undo, label) {
 }
 function hideToast() { $("#toast").hidden = true; }
 
-function persist() { if (!St.save()) toast(tx("Speichern fehlgeschlagen. Ist der Speicher voll?")); }
+let droppedSeen = 0;
+function persist() {
+  if (!St.save()) return toast(tx("Speichern fehlgeschlagen. Der Speicher ist voll. Sichere deine Daten als Datei unter Mehr → Deine Daten."));
+  if (St.droppedBackups > droppedSeen) { droppedSeen = St.droppedBackups; toast(tx("Speicher fast voll: Die älteste Kopie vor einem Update wurde gelöscht, damit dein Training gespeichert bleibt.")); }
+}
 
 /* ============ Dialog ============ */
 let opener = null;
@@ -1368,7 +1372,7 @@ function viewMore(sub) {
   const page = MORE_PAGES.find(x => x[0] === sub);
   if (!page) {
     view.innerHTML = `<h1 class="big">${tx("Mehr")}</h1>
-    <ul class="group morelist">${MORE_PAGES.map(([id, l, sum]) => `<li><a class="row morerow" href="#/mehr/${id}"><span>${tx(l)}<small>${esc(sum())}</small></span>${id === "daten" && backupDue() ? `<span class="dotbadge"><span class="sr">${tx("Sicherung empfohlen")}</span></span>` : ""}<span class="chev" aria-hidden="true">›</span></a></li>`).join("")}
+    <ul class="group morelist">${MORE_PAGES.map(([id, l, sum]) => `<li><a class="row morerow" href="#/mehr/${id}"><span>${tx(l)}<small>${esc(sum())}</small></span>${id === "daten" && (backupDue() || storageWarn()) ? `<span class="dotbadge"><span class="sr">${tx("Sicherung empfohlen")}</span></span>` : ""}<span class="chev" aria-hidden="true">›</span></a></li>`).join("")}
       <li><button type="button" class="row morerow" data-act="tour"><span>${tx("Einführung")}<small>${tx("Rundgang durch die App, 8 Schritte")}</small></span><span class="chev" aria-hidden="true">›</span></button></li></ul>
     <div style="height:24px"></div>`;
     return;
@@ -1404,6 +1408,7 @@ function viewMore(sub) {
     ${recoveredNote()}
     <p>${tx("Alles bleibt auf diesem Gerät. Es gibt kein Konto und keinen Server. Sichere deine Daten ab und zu als Datei, besonders vor einem Handywechsel.")}</p>
     <p class="meta">${s.lastBackup ? txn(since, "Letzte Sicherung: {date} (vor {n} Tag).", "Letzte Sicherung: {date} (vor {n} Tagen).", {date: new Date(s.lastBackup).toLocaleDateString(L())}) : tx("Noch keine Sicherung erstellt.")}</p>
+    ${storageRow()}
     <button class="btn" data-act="export">${tx("Daten als Datei sichern")}</button>
     <button class="btn" data-act="import">${tx("Sicherung laden")}</button>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -1461,10 +1466,22 @@ function downloadIcs() {
 // Vor jedem App-Update legt SATZ den alten Stand automatisch beiseite (die letzten 3).
 function updateBackupRow() {
   const keys = St.updateBackups(); if (!keys.length) return "";
-  const k = keys[0]; let b = {}; try { b = JSON.parse(localStorage.getItem(k)); } catch (e) {}
-  let n = 0; try { n = JSON.parse(b.raw).sessions.length; } catch (e) {}
+  const k = keys[0]; let b = {}; try { b = St.readUpdateBackup(k); } catch (e) {}
+  let n = 0; try { n = b.data.sessions.length; } catch (e) {}
   return `<p class="meta">${txn(n, "Automatisch gesichert vor dem Update auf {v}: {n} Training vom {date}. Falls nach einem Update etwas fehlt, holst du hier den alten Stand zurück.", "Automatisch gesichert vor dem Update auf {v}: {n} Trainings vom {date}. Falls nach einem Update etwas fehlt, holst du hier den alten Stand zurück.", {v: esc(b.to || ""), date: new Date(k.slice(-19)).toLocaleDateString(L())})}</p>
     <button class="btn" data-act="updrestore" data-k="${esc(k)}">${tx("Stand vor dem Update wiederherstellen")}</button>`;
+}
+// Speicherfüllstand unter „Deine Daten“; ab 70 % eine Warnung (auch als Punkt an „Mehr → Deine Daten“)
+const storageWarn = () => { try { return St.storageUse().share >= 0.7; } catch (e) { return false; } };
+function storageRow() {
+  let u; try { u = St.storageUse(); } catch (e) { return ""; }
+  const pct = Math.min(100, Math.round(u.share * 100)), size = n => { const kb = n * 2 / 1024; return kb < 1000 ? tx("{n} KB", {n: Math.max(1, Math.round(kb)).toLocaleString(L())}) : tx("{n} MB", {n: (kb / 1024).toLocaleString(L(), {maximumFractionDigits: 1})}); };
+  return `<div class="storage${pct >= 70 ? " warn" : ""}">
+    <div class="storage-l"><span>${tx("Speicher belegt")}</span><span class="num">${tx("ca. {p} %", {p: pct})}</span></div>
+    <div class="storage-bar" role="progressbar" aria-label="${tx("Speicher belegt")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${Math.max(pct, 1)}%"></span></div>
+    <p class="meta">${tx("Deine Daten {a}, Kopien vor Updates {b}.", {a: size(u.own), b: size(u.backups)})} ${iB(tx("Speicher"), tx("Safari gibt jeder Website etwa 5 MB. SATZ rechnet vorsichtig, damit die Warnung früh genug kommt. Ist der Speicher voll, löscht SATZ zuerst die ältesten Kopien vor Updates, nie deine Trainings. Eine Sicherungsdatei schützt trotzdem am besten."))}</p>
+    ${pct >= 70 ? `<p class="note" role="alert">${tx("Der Speicher wird knapp. Sichere deine Daten jetzt als Datei.")}</p>` : ""}
+  </div>`;
 }
 function recoveredNote() {
   const keys = St.corruptKeys();
@@ -1711,12 +1728,20 @@ const A = {
   },
   /* Einstellungen */
   set: t => { const k = t.dataset.k, v = t.dataset.v; D().settings[k] = k === "scale" ? +v : v; persist(); applySettings(); rerender(`[data-k="${k}"][data-v="${v}"]`); },
-  export: () => {
-    D().settings.lastBackup = new Date().toISOString(); persist();
+  // Ab 0.13.2: Sicherung übers Teilen-Blatt („In Dateien sichern“, iCloud). Das Datum zählt erst, wenn das Teilen geklappt hat.
+  // Bricht man ab, bleibt die Erinnerung an. Ohne Teilen-Blatt (Desktop) wie bisher als Download.
+  export: async () => {
+    const name = `${tx("satz-sicherung")}-${new Date().toISOString().slice(0, 10)}.json`;
     const blob = new Blob([JSON.stringify(D(), null, 1)], {type: "application/json"});
+    const done = () => { D().settings.lastBackup = new Date().toISOString(); persist(); toast(tx("Sicherung erstellt.")); if (location.hash.startsWith("#/mehr") || location.hash.startsWith("#/heute")) rerender(); };
+    let file = null; try { file = new File([blob], name, {type: "application/json"}); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({files: [file]})) {
+      try { await navigator.share({files: [file], title: name}); return done(); }
+      catch (e) { if (e && e.name === "AbortError") return toast(tx("Sicherung abgebrochen. Es wurde nichts gespeichert.")); }
+    }
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
-    a.download = `${tx("satz-sicherung")}-${new Date().toISOString().slice(0, 10)}.json`; document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000); toast(tx("Sicherung erstellt.")); if (location.hash.startsWith("#/mehr") || location.hash.startsWith("#/heute")) rerender();
+    a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000); done();
   },
   import: () => $("#importFile").click(),
   dlcorrupt: () => {

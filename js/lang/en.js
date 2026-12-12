@@ -19,7 +19,17 @@ export default {
   "Übersicht": "Overview",
   "Rückgängig": "Undo",
   "Rückgängig gemacht.": "Undone.",
-  "Speichern fehlgeschlagen. Ist der Speicher voll?": "Saving failed. Is the storage full?",
+  "Speichern fehlgeschlagen. Der Speicher ist voll. Sichere deine Daten als Datei unter Mehr → Deine Daten.": "Saving failed. Storage is full. Back up your data as a file under More → Your data.",
+  "Speicher fast voll: Die älteste Kopie vor einem Update wurde gelöscht, damit dein Training gespeichert bleibt.": "Storage almost full: the oldest pre-update copy was deleted so your workout stays saved.",
+  "Speicher belegt": "Storage used",
+  "ca. {p} %": "about {p}%",
+  "Deine Daten {a}, Kopien vor Updates {b}.": "Your data {a}, pre-update copies {b}.",
+  "{n} KB": "{n} KB",
+  "{n} MB": "{n} MB",
+  "Speicher": "Storage",
+  "Safari gibt jeder Website etwa 5 MB. SATZ rechnet vorsichtig, damit die Warnung früh genug kommt. Ist der Speicher voll, löscht SATZ zuerst die ältesten Kopien vor Updates, nie deine Trainings. Eine Sicherungsdatei schützt trotzdem am besten.": "Safari gives each website about 5 MB. SATZ estimates cautiously so the warning comes early enough. If storage is full, SATZ first deletes the oldest pre-update copies, never your workouts. A backup file is still the best protection.",
+  "Der Speicher wird knapp. Sichere deine Daten jetzt als Datei.": "Storage is running low. Back up your data as a file now.",
+  "Sicherung abgebrochen. Es wurde nichts gespeichert.": "Backup cancelled. Nothing was saved.",
 
   /* ---------- Sprachauswahl ---------- */
   "Sprache wählen": "Choose your language",
