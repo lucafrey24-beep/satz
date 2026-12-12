@@ -138,7 +138,7 @@ function route() {
   if (dlg.open) dlg.close();
   if (name !== "koerper") dropBody();
   ROUTES[name](parts[1]);
-  renderMini();
+  renderMini(); fitTitles();
   AN.startAnim(); syncRestBars();
   view.scrollTop = 0;
   const h = view.querySelector("h1");
@@ -157,11 +157,22 @@ function maybeTour() {
 const todayIsTraining = () => { const k = dkey(); return St.planFor(k) === "train" && !(St.weekDays().find(x => x.key === k) || {n: 0}).n; };
 const tabFor = n => ({kalender: "heute", vorlage: "plaene", plan: "plaene", uebungen: "plaene", koerper: "plaene"})[n] || n;
 function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
+// Ab 0.14.0 (Lucas Wunsch): Der Übungsname im Training steht in einer Zeile. Passt er nicht, wird die Schrift
+// kleiner (bis 35 %, mindestens 18 px). Nur wenn auch das nicht reicht (sehr lange Namen bei sehr großer Schrift), bricht er um.
+function fitTitles() {
+  view.querySelectorAll(".exhead h1").forEach(h => {
+    h.style.fontSize = ""; h.classList.add("fit");
+    const base = parseFloat(getComputedStyle(h).fontSize); let size = base;
+    while (h.scrollWidth > h.clientWidth + 1 && size > Math.max(18, base * 0.35)) { size -= 1; h.style.fontSize = size + "px"; }
+    if (h.scrollWidth > h.clientWidth + 1) { h.classList.remove("fit"); h.style.fontSize = Math.round(base * 0.6) + "px"; }
+  });
+}
+let fitT = 0; window.addEventListener("resize", () => { clearTimeout(fitT); fitT = setTimeout(fitTitles, 100); });
 function rerender(focusSel) {
   const top = view.scrollTop;
   const parts = location.hash.replace(/^#\/?/, "").split("/");
   (ROUTES[parts[0]] || viewToday)(parts[1]);
-  renderMini();
+  renderMini(); fitTitles();
   view.scrollTop = top;
   AN.startAnim(); syncRestBars();
   if (focusSel) { const f = view.querySelector(focusSel); if (f) f.focus({preventScroll: false}); }
