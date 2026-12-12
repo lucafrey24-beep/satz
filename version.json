@@ -1,6 +1,20 @@
 {
- "version": "0.13.1",
+ "version": "0.13.2",
  "notes": [
+  {
+   "v": "0.13.2",
+   "date": "2026-12-12",
+   "de": [
+    "„Daten als Datei sichern“ öffnet das Teilen-Blatt, z. B. für „In Dateien sichern“ oder iCloud. Die Sicherung zählt erst, wenn sie wirklich gespeichert ist.",
+    "Unter Mehr → Deine Daten siehst du, wie voll der Speicher ist. Wird er knapp, warnt SATZ und löscht notfalls alte Update-Kopien, nie deine Trainings.",
+    "Ausgeschaltete Schalter sehen jetzt auch ausgeschaltet aus."
+   ],
+   "en": [
+    "“Back up data as a file” opens the share sheet, e.g. for “Save to Files” or iCloud. The backup only counts once it is really saved.",
+    "More → Your data shows how full storage is. If it runs low, SATZ warns you and, if needed, deletes old pre-update copies, never your workouts.",
+    "Disabled switches now look disabled."
+   ]
+  },
   {
    "v": "0.13.1",
    "date": "2026-12-07",
