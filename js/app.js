@@ -21,7 +21,7 @@ const iB = (title, html) => { INFOS[title] = html; return `<button type="button"
 const iL = (title, html) => { INFOS[title] = html; return `<button type="button" class="ilink" data-act="info" data-t="${esc(title)}" aria-haspopup="dialog">${ICO}<span>${esc(title)}</span></button>`; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const D = () => St.S;
-export const APP_VERSION = "0.14.1";
+export const APP_VERSION = "0.14.2";
 const ui = {day: null, eday: 0, summary: false, key: "", kg: 0, reps: 8, rir: null, draft: null, draftNew: false, pq: "", pm: "", kit: "", exq: "", histEx: ""};
 const fmt = St.fmt;
 const scheme = sl => `${sl.sets}×${sl.min}–${sl.max}${St.ex(sl.exId).unit === "s" ? " s" : ""}`;
@@ -757,6 +757,8 @@ function viewTraining() {
   const note = (a.notes || {})[it.exId];
   view.innerHTML = `
     <button type="button" class="progress" data-act="overview" aria-haspopup="dialog" aria-label="${tx("Übersicht öffnen. Übung {n} von {m}.", {n: i + 1, m: a.queue.length})}">${a.queue.map((q, k) => `<span class="${q.skipped ? "skip" : k === i ? "now" : St.workFor(a, k).length >= St.targetSets(q) ? "done" : ""}"></span>`).join("")}</button>
+    <div class="exnav"><button type="button" class="linkbtn" data-act="exprev" ${i === 0 ? "disabled" : ""}><span aria-hidden="true">‹</span> ${tx("Vorherige Übung")}</button>
+      <button type="button" class="linkbtn" data-act="exnext" ${i >= a.queue.length - 1 ? "disabled" : ""}>${tx("Nächste Übung")} <span aria-hidden="true">›</span></button></div>
     <p class="eyebrow">${St.ssGroup(a, i).length > 1 ? `<span class="badge ss">${tx("Supersatz")}</span> ` : ""}${tx("Übung {n} von {m}", {n: i + 1, m: a.queue.length})} · ${done ? tx("erledigt, {n} von {m} Sätzen", {n: logged.length, m: target}) : tx("Satz {n} von {m}", {n: logged.length + 1, m: target})}</p>
     <div class="exhead"><h1 class="big">${esc(exName(e))}</h1>${D().settings.showFig !== false ? `<button type="button" class="figthumb" data-act="exfig" aria-haspopup="dialog" aria-label="${tx("Ausführung ansehen")}">${AN.svgFor(exInfo(e).pat, e.primary, "")}</button>` : ""}</div>
     ${done ? "" : ui.mode === "find" ? findChip(e, it, warms) : ""}

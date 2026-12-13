@@ -1,6 +1,16 @@
 {
- "version": "0.14.1",
+ "version": "0.14.2",
  "notes": [
+  {
+   "v": "0.14.2",
+   "date": "2026-12-13",
+   "de": [
+    "„Vorherige Übung“ und „Nächste Übung“ sind im Training wieder da. Ein Tipp auf den Fortschrittsbalken öffnet weiterhin die Übersicht."
+   ],
+   "en": [
+    "“Previous exercise” and “Next exercise” are back in the workout. Tapping the progress bar still opens the overview."
+   ]
+  },
   {
    "v": "0.14.1",
    "date": "2026-12-13",

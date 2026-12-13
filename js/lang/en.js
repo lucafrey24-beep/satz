@@ -595,6 +595,8 @@ export default {
   "weiter um {t}": "resume at {t}",
   "Die Glocke hörst du nur, wenn der Stummschalter am iPhone nicht auf lautlos steht. Schau sonst auf „weiter um“: Die Uhrzeit siehst du auch auf dem Sperrbildschirm.": "You only hear the bell if the iPhone's silent switch is off. Otherwise watch “resume at”: you can see the time on the lock screen too.",
   "Verstanden": "Got it",
+  "Vorherige Übung": "Previous exercise",
+  "Nächste Übung": "Next exercise",
   "Übersicht öffnen. Übung {n} von {m}.": "Open overview. Exercise {n} of {m}.",
   "Gewicht unbekannt?": "Weight unknown?",
   "Testsätze finden es.": "Test sets find it.",
