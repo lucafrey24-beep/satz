@@ -7,8 +7,10 @@ L=json.load(open('/tmp/b3d/land3.json')); V=json.load(open('/tmp/b3d/views3.json
 sheet=np.array(Image.open(SH).convert('RGB')).astype(np.float32)
 alpha=ndimage.binary_erosion(np.array(Image.open(AL))[:,:,3]>128,iterations=4)
 _a0=np.array(Image.open(AL))[:,:,3]>128
+DIST,NI=ndimage.distance_transform_edt(~alpha,return_indices=True)
 _band=np.ones_like(_a0) if os.environ.get('DESPILL','1')=='1' else (ndimage.distance_transform_edt(_a0)<14)
-_g=np.minimum(sheet[:,:,1],np.maximum(sheet[:,:,0],sheet[:,:,2])*1.02); sheet[:,:,1]=np.where(_band,_g,sheet[:,:,1])
+_g=np.minimum(sheet[:,:,1],np.maximum(sheet[:,:,0],sheet[:,:,2])*1.02); _bg=sheet[:,:,2]>sheet[:,:,0]*0.85
+sheet[:,:,1]=np.where(_band&_bg,_g,sheet[:,:,1])
 if REUSE:
     m=trimesh.load('/tmp/b3d/dec3.ply',process=False); Zz=np.load('/tmp/b3d/uvmesh3.npz'); vm,idx,uv=Zz['vm'],Zz['idx'],Zz['uv']
 else:
@@ -57,23 +59,43 @@ for (k,th,cx,top,bot) in views:
     allv.append((k,th,cx,top,bot,1))
     if th not in (0,180): allv.append((k,-th,cx,top,bot,-1))
 head=p[:,1]>1.50
+SKIP=set(int(x) for x in os.environ.get('SKIP','').split(',') if x)
 for (k,th,cx,top,bot,mir) in allv:
+    if k in SKIP: continue
     t=np.radians(th); d=np.array([-np.sin(t),0,np.cos(t)])
-    c=n@d
-    w=np.where(head,np.clip(c,0,1)**30*(0.0 if abs(th) in (45,135) else 1.0),np.clip(c,0,1)**24)
-    use=(c>0.05)
+    nh=n.copy(); low=(p[:,1]<0.12)|(p[:,1]>1.70); nh[low,1]=0; nh/=np.maximum(np.linalg.norm(nh,axis=1,keepdims=True),1e-6)
+    c=nh@d
+    fz=np.clip((0.50-n[:,2])/0.35,0,1)
+    hm=head&(p[:,1]<1.72)
+    w=np.where(head,np.clip(c,0,1)**(8 if th==0 else 30)*(0.0 if abs(th) in (45,135) else 1.0)*np.where(hm&(th!=0),fz,1.0),np.clip(c,0,1)**24)
+    if abs(th) in (45,135): w=np.where(p[:,1]<0.80,0.0,w)
+    w=np.where((p[:,1]<0.80)&(p[:,1]>=0.12),np.clip(c,0,1)**5*(0.0 if abs(th) in (45,135) else 1.0),w)
+    legz=(p[:,1]<0.80)&(p[:,1]>=0.12)
+    use=np.where(legz,c>0.08,c>0.30)
+    if abs(th) in (90,): use&=~(legz&(d[0]*p[:,0]<0))
+    if th==0:
+        med=(p[:,1]>0.14)&(p[:,1]<0.58)&(n[:,0]*np.sign(p[:,0])<-0.25)
+        w=np.where(med,w*0.03,w)
     ori=p[use]+n[use]*0.004
     hit=R.intersects_any(ori,np.repeat(d[None],use.sum(),0))
     s=H/(bot-top); u=p[use,0]*np.cos(t)+p[use,2]*np.sin(t)
     col=cx+mir*u/s; row=top+(H-p[use,1])/s
     ci=np.clip(np.round(col).astype(int),0,sheet.shape[1]-1); ri=np.clip(np.round(row).astype(int),0,sheet.shape[0]-1)
-    ww=np.maximum(w[use],1e-6)*(~hit)*alpha[ri,ci]
+    dd_=DIST[ri,ci]; ri2=NI[0][ri,ci]; ci2=NI[1][ri,ci]
+    ww=np.maximum(w[use],1e-6)*(~hit)*np.exp(-dd_/5.0)
+    ri,ci=ri2,ci2
     acc[use]+=sheet[ri,ci]*ww[:,None]; wsum[use]+=ww
 print('uncovered',(wsum==0).mean())
 img=np.zeros((T,T,3),np.float32); has=np.zeros((T,T),bool)
 res=acc/np.maximum(wsum,1e-9)[:,None]
-hand=(np.abs(p[:,0])>0.19)&(p[:,1]<0.90)
+from scipy.spatial import cKDTree
+good=(wsum>1e-4)&~((p[:,1]>0.04)&(p[:,1]<0.80)&(wsum<0.08))
+tr=cKDTree(p[good]); _,nn=tr.query(p[~good],k=6)
+res[~good]=res[good][nn].mean(1); wsum[~good]=1
+print('filled',(~good).sum())
+hand=(np.abs(p[:,0])>0.235)&(p[:,1]<0.90)
 res[hand,1]=np.minimum(res[hand,1],np.maximum(res[hand,0],res[hand,2])*1.0)
+np.save('/tmp/b3d/dump.npy',np.concatenate([p,n,res,wsum[:,None]],1)) if os.environ.get('DUMP') else None
 ok=wsum>0; img[iy[ok],ix[ok]]=res[ok]; has[iy[ok],ix[ok]]=True
 # fill holes by nearest
 idxn=ndimage.distance_transform_edt(~has,return_distances=False,return_indices=True)

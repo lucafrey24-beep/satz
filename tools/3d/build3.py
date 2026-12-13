@@ -94,7 +94,10 @@ for k,ths in cands.items():
 json.dump({str(k):{kk:(float(vv) if not isinstance(vv,int) else vv) for kk,vv in v.items()} for k,v in views.items()},open('/tmp/b3d/views3.json','w'))
 json.dump({'sc':float(sc),'s2':s2,'st':st,'sb':sb,'armpit':float(H-(ap-ft)*s0),'fc':float(fc),'s0':s0,'ft':ft,'fb':fb,'armL':[int(armL[0]),int(armL[1])],'armR':[int(armR[0]),int(armR[1])]},open('/tmp/b3d/land3.json','w'))
 np.save('/tmp/b3d/F3.npy',F)
-field=ndimage.gaussian_filter(np.maximum(field,armf),(2.0,3.0,2.0))
+fu=np.maximum(field,armf)
+fa=ndimage.gaussian_filter(fu,(2.0,3.0,2.0)); fb=ndimage.gaussian_filter(fu,(1.3,1.3,1.3))
+t=np.clip((Y-0.10)/0.06,0,1)[None,:,None]
+field=fb*(1-t)+fa*t
 v,f,n,_=measure.marching_cubes(field,0.0,spacing=(vox,vox,vox))
 m=trimesh.Trimesh(v,f); m.apply_translation([-nx/2*vox,-0.02,-nz/2*vox]); trimesh.smoothing.filter_taubin(m,iterations=15)
 m.export('/tmp/b3d/raw3.ply'); print('faces',len(m.faces),m.bounds.round(3).tolist())
