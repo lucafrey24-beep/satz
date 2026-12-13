@@ -1,6 +1,18 @@
 {
- "version": "0.13.2",
+ "version": "0.14.1",
  "notes": [
+  {
+   "v": "0.14.1",
+   "date": "2026-12-13",
+   "de": [
+    "Neue 3D-Figur in der Körperkarte: echte Muskelanatomie auf einer Drehscheibe. Der gewählte Muskel leuchtet farbig, der Rest bleibt grau.",
+    "Ohne Auswahl siehst du alle Muskeln farbig. Antippen, Drehen und die Liste funktionieren wie bisher."
+   ],
+   "en": [
+    "New 3D figure in the body map: real muscle anatomy on a turntable. The chosen muscle lights up in colour, the rest stays grey.",
+    "With nothing chosen, all muscles show in colour. Tapping, turning and the list work as before."
+   ]
+  },
   {
    "v": "0.13.2",
    "date": "2026-12-12",
