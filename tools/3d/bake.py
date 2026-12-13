@@ -1,15 +1,21 @@
-import numpy as np, trimesh, xatlas, json
+import numpy as np, trimesh, xatlas, json, os
+SH=os.environ.get('SHEET','/mnt/user-data/uploads/73a746fe-image.jpg'); AL=os.environ.get('ALPHA','/tmp/b3d/sheet_a.png'); OUT=os.environ.get('OUT','/tmp/b3d/tex.jpg'); REUSE=os.environ.get('REUSE')=='1'
 from PIL import Image
 from scipy import ndimage
 H=1.77; T=1024
 L=json.load(open('/tmp/b3d/land2.json')); V=json.load(open('/tmp/b3d/views.json'))
-sheet=np.array(Image.open('/mnt/user-data/uploads/73a746fe-image.jpg').convert('RGB')).astype(np.float32)
-alpha=ndimage.binary_erosion(np.array(Image.open('/tmp/b3d/sheet_a.png'))[:,:,3]>128,iterations=4)
-sheet[:,:,1]=np.minimum(sheet[:,:,1],np.maximum(sheet[:,:,0],sheet[:,:,2])*1.02)
-m=trimesh.load('/tmp/b3d/raw2.ply'); m.invert(); m=m.simplify_quadric_decimation(face_count=24000)
-trimesh.smoothing.filter_taubin(m,iterations=5)
-m.export('/tmp/b3d/dec2.ply')
-vm,idx,uv=xatlas.parametrize(m.vertices,m.faces)
+sheet=np.array(Image.open(SH).convert('RGB')).astype(np.float32)
+alpha=ndimage.binary_erosion(np.array(Image.open(AL))[:,:,3]>128,iterations=4)
+_a0=np.array(Image.open(AL))[:,:,3]>128
+_band=np.ones_like(_a0) if os.environ.get('DESPILL','1')=='1' else (ndimage.distance_transform_edt(_a0)<14)
+_g=np.minimum(sheet[:,:,1],np.maximum(sheet[:,:,0],sheet[:,:,2])*1.02); sheet[:,:,1]=np.where(_band,_g,sheet[:,:,1])
+if REUSE:
+    m=trimesh.load('/tmp/b3d/dec2.ply',process=False); Zz=np.load('/tmp/b3d/uvmesh.npz'); vm,idx,uv=Zz['vm'],Zz['idx'],Zz['uv']
+else:
+    m=trimesh.load('/tmp/b3d/raw2.ply'); m.invert(); m=m.simplify_quadric_decimation(face_count=24000)
+    trimesh.smoothing.filter_taubin(m,iterations=5)
+    m.export('/tmp/b3d/dec2.ply')
+    vm,idx,uv=xatlas.parametrize(m.vertices,m.faces)
 P=m.vertices[vm]; N=m.vertex_normals[vm]
 print('uv verts',len(uv))
 # view table: (sheet index, theta, centre col in sheet, top, bot)
@@ -23,6 +29,8 @@ v=V['4']; views.append((4,180, v['pc']+v['sh'], v['top'], v['bot']))
 v=V['1']; views.append((1,-45, v['pc']-v['sh'], v['top'], v['bot']))
 v=V['7']; views.append((7,45, v['pc']+v['sh'], v['top'], v['bot']))
 v=V['3']; views.append((3,135, v['pc']+v['sh'], v['top'], v['bot']))
+views.append((5,135, 1906.0, 343, 1195))
+views.append((6,90, L['sc']-260+2193.5, 342, 1191))
 # rasterize UV
 pos=np.zeros((T,T,3),np.float32); nrm=np.zeros((T,T,3),np.float32); cov=np.zeros((T,T),bool)
 U=uv*(T-1)
@@ -63,7 +71,7 @@ ok=wsum>0; img[iy[ok],ix[ok]]=acc[ok]/wsum[ok,None]; has[iy[ok],ix[ok]]=True
 # fill holes by nearest
 idxn=ndimage.distance_transform_edt(~has,return_distances=False,return_indices=True)
 img=img[idxn[0],idxn[1]]
-Image.fromarray(img.clip(0,255).astype(np.uint8)).save('/tmp/b3d/tex.jpg',quality=85)
+Image.fromarray(img.clip(0,255).astype(np.uint8)).save(OUT,quality=85)
 np.savez('/tmp/b3d/uvmesh.npz',P=P,idx=idx,uv=uv,vm=vm)
 d={'v':P.round(4).flatten().tolist(),'f':idx.flatten().tolist(),'uv':uv.round(5).flatten().tolist()}
 json.dump(d,open('/tmp/b3d/mesh.json','w'))
