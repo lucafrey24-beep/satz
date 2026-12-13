@@ -21,7 +21,7 @@ const iB = (title, html) => { INFOS[title] = html; return `<button type="button"
 const iL = (title, html) => { INFOS[title] = html; return `<button type="button" class="ilink" data-act="info" data-t="${esc(title)}" aria-haspopup="dialog">${ICO}<span>${esc(title)}</span></button>`; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const D = () => St.S;
-export const APP_VERSION = "0.13.2";
+export const APP_VERSION = "0.14.0";
 const ui = {day: null, eday: 0, summary: false, key: "", kg: 0, reps: 8, rir: null, draft: null, draftNew: false, pq: "", pm: "", kit: "", exq: "", histEx: ""};
 const fmt = St.fmt;
 const scheme = sl => `${sl.sets}×${sl.min}–${sl.max}${St.ex(sl.exId).unit === "s" ? " s" : ""}`;
@@ -135,10 +135,10 @@ function route() {
   placePill(tabFor(name));
   updateWakeLock();
   renderBar(training, name, parts[1]);
-  renderMini();
   if (dlg.open) dlg.close();
   if (name !== "koerper") dropBody();
   ROUTES[name](parts[1]);
+  renderMini(); fitTitles();
   AN.startAnim(); syncRestBars();
   view.scrollTop = 0;
   const h = view.querySelector("h1");
@@ -157,10 +157,22 @@ function maybeTour() {
 const todayIsTraining = () => { const k = dkey(); return St.planFor(k) === "train" && !(St.weekDays().find(x => x.key === k) || {n: 0}).n; };
 const tabFor = n => ({kalender: "heute", vorlage: "plaene", plan: "plaene", uebungen: "plaene", koerper: "plaene"})[n] || n;
 function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
+// Ab 0.14.0 (Lucas Wunsch): Der Übungsname im Training steht in einer Zeile. Passt er nicht, wird die Schrift
+// kleiner (bis 35 %, mindestens 18 px). Nur wenn auch das nicht reicht (sehr lange Namen bei sehr großer Schrift), bricht er um.
+function fitTitles() {
+  view.querySelectorAll(".exhead h1").forEach(h => {
+    h.style.fontSize = ""; h.classList.add("fit");
+    const base = parseFloat(getComputedStyle(h).fontSize); let size = base;
+    while (h.scrollWidth > h.clientWidth + 1 && size > Math.max(18, base * 0.35)) { size -= 1; h.style.fontSize = size + "px"; }
+    if (h.scrollWidth > h.clientWidth + 1) { h.classList.remove("fit"); h.style.fontSize = Math.round(base * 0.6) + "px"; }
+  });
+}
+let fitT = 0; window.addEventListener("resize", () => { clearTimeout(fitT); fitT = setTimeout(fitTitles, 100); });
 function rerender(focusSel) {
   const top = view.scrollTop;
   const parts = location.hash.replace(/^#\/?/, "").split("/");
   (ROUTES[parts[0]] || viewToday)(parts[1]);
+  renderMini(); fitTitles();
   view.scrollTop = top;
   AN.startAnim(); syncRestBars();
   if (focusSel) { const f = view.querySelector(focusSel); if (f) f.focus({preventScroll: false}); }
@@ -170,7 +182,7 @@ function renderBar(training, name, sub) {
   const a = D().active, back = BACK[name] || (name === "mehr" && sub ? ["#/mehr", "Mehr"] : null);
   bar.classList.remove("titled");
   bar.innerHTML = training && a
-    ? `<span class="navl"><button class="navbtn minbtn" data-act="mini" aria-label="${tx("Training verkleinern, Timer läuft weiter")}"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="navbtn" data-act="end">${tx("Beenden")}</button></span><span class="ctx">${esc(lib(a.dayName))}</span>
+    ? `<span class="navl"><button class="navbtn minbtn" data-act="mini" aria-label="${tx("Training verkleinern, Timer läuft weiter")}"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="navbtn" data-act="end">${tx("Beenden")}</button></span><span class="ctx">${esc(lib(a.dayName))}<small class="elapsed num" id="elapsed" aria-hidden="true">${elapsedText()}</small></span>
        <button class="navbtn strong" data-act="overview" aria-haspopup="dialog">${tx("Übersicht")}</button>`
     : back
       ? `<a class="navbtn back" href="${back[0]}"><span aria-hidden="true">‹</span> ${tx(back[1])}<span class="sr"> ${tx("(zurück)")}</span></a><span class="ctx" id="barTitle" aria-hidden="true"></span><span class="navspace" aria-hidden="true"></span>`
@@ -409,7 +421,7 @@ function viewToday() {
         return `<li><span class="t">${esc(exName(e))}</span><span class="s"><span aria-hidden="true">${scheme(dsl(sl))}</span><span class="sr">${schemeSr(dsl(sl))}</span></span>
         ${l ? `<span class="l">${tx("Zuletzt:")} ${noLoad(e) ? "" : St.fmtW(e, Math.max(...l.sets.map(x => x.kg))) + ", "}${l.sets.map(x => x.reps).join(" + ")} ${St.repShort(e)}</span>` : ""}</li>`; }).join("")}
     </ol>
-    ${d.slots.length ? `<div class="actionbar"><button class="btn primary" data-act="start" data-i="${di}">${D().active ? tx("Training fortsetzen") : tx("Training starten")}</button></div>`
+    ${d.slots.length ? `<div class="actionbar"><button class="btn primary" data-act="start" data-i="${di}" id="resumebtn">${D().active ? `${tx("Training fortsetzen")}<small class="btn-sub" id="resumesub">${esc(miniText().name + " · " + miniText().sub)}</small>` : tx("Training starten")}</button></div>`
       : `<p class="meta">${tx("Dieser Tag hat noch keine Übungen.")}</p><a class="btn" href="#/plan/${p.id}">${tx("Plan bearbeiten")}</a>`}`;
 }
 
@@ -721,7 +733,8 @@ function viewTraining() {
     if (entering) {
       ui.stype = "work"; ui.addAfter = false; ui.mode = null; ui.found = null;
       // Neue Übung mit Gewicht: geführte Gewichtsfindung mit Testsätzen (zählen als Aufwärmsätze)
-      if (sug.kind === "new" && e.unit === "kg" && !all.length && !it.deload) { ui.mode = "find"; ui.stype = "warm"; }
+      // Ab 0.14.0 schaltbar (Mehr → Training): „auto“ startet sie wie bisher, „offer“ zeigt nur den Knopf „Gewicht finden“
+      if (sug.kind === "new" && e.unit === "kg" && !all.length && !it.deload && D().settings.findMode !== "offer") { ui.mode = "find"; ui.stype = "warm"; }
     }
     ui.key = key; ui.rir = null;
     const l = all[all.length - 1];
@@ -743,32 +756,30 @@ function viewTraining() {
   const lastNote = [...D().sessions].reverse().find(x => x.notes && x.notes[it.exId]);
   const note = (a.notes || {})[it.exId];
   view.innerHTML = `
-    <div class="progress" aria-hidden="true">${a.queue.map((q, k) => `<span class="${q.skipped ? "skip" : k === i ? "now" : St.workFor(a, k).length >= St.targetSets(q) ? "done" : ""}"></span>`).join("")}</div>
-    <div class="exnav"><button type="button" class="linkbtn" data-act="exprev" ${i === 0 ? "disabled" : ""}><span aria-hidden="true">‹</span> ${tx("Vorherige Übung")}</button>
-      <button type="button" class="linkbtn" data-act="exnext" ${i >= a.queue.length - 1 ? "disabled" : ""}>${tx("Nächste Übung")} <span aria-hidden="true">›</span></button></div>
+    <button type="button" class="progress" data-act="overview" aria-haspopup="dialog" aria-label="${tx("Übersicht öffnen. Übung {n} von {m}.", {n: i + 1, m: a.queue.length})}">${a.queue.map((q, k) => `<span class="${q.skipped ? "skip" : k === i ? "now" : St.workFor(a, k).length >= St.targetSets(q) ? "done" : ""}"></span>`).join("")}</button>
     <p class="eyebrow">${St.ssGroup(a, i).length > 1 ? `<span class="badge ss">${tx("Supersatz")}</span> ` : ""}${tx("Übung {n} von {m}", {n: i + 1, m: a.queue.length})} · ${done ? tx("erledigt, {n} von {m} Sätzen", {n: logged.length, m: target}) : tx("Satz {n} von {m}", {n: logged.length + 1, m: target})}</p>
     <div class="exhead"><h1 class="big">${esc(exName(e))}</h1>${D().settings.showFig !== false ? `<button type="button" class="figthumb" data-act="exfig" aria-haspopup="dialog" aria-label="${tx("Ausführung ansehen")}">${AN.svgFor(exInfo(e).pat, e.primary, "")}</button>` : ""}</div>
-    ${done ? "" : ui.mode === "find" ? findChip(e, it, warms) : targetChip(e, it, ui.found != null && sug.kind === "new" ? {...sug, kg: ui.found, reps: it.min} : sug)}
+    ${done ? "" : ui.mode === "find" ? findChip(e, it, warms) : ""}
     ${done || ui.mode === "find" ? "" : `<p class="hint2">${esc(ui.found != null && sug.kind === "new" ? tx("Arbeitsgewicht aus der Gewichtsfindung. Ziel: {s} × {a}–{b} Wdh., beim nächsten Mal steigert SATZ von hier.", {s: it.sets, a: it.min, b: it.max}) : sug.text)}${lastNote && !note ? `<br><b>${tx("Notiz vom {date}:", {date: dateDe(lastNote.date)})}</b> ${esc(lastNote.notes[it.exId])}` : ""}${note ? `<br><b>${tx("Notiz:")}</b> ${esc(note)}` : ""}</p>`}
     ${recentList(e)}
-    ${restSlot(resting, form, st, it)}
+    ${resting ? restSlot(true, form, st, it) : ""}
     ${!form ? `<p class="note">${it.skipped ? tx("Diese Übung hast du ausgelassen.") : tx("Alle Sätze dieser Übung sind eingetragen.")} ${tx("Tippe unten auf einen Satz, um ihn zu korrigieren.")}</p>
     <div class="actionbar"><button class="btn primary" data-act="exgo" id="saveset">${St.firstOpen(a, 0) >= 0 ? tx("Weiter zur offenen Übung") : tx("Zur Zusammenfassung")}</button></div>` : `
     ${ui.mode === "find" ? `<div class="modebar" role="status"><b>${tx("Testsatz {n}", {n: warms.length + 1})}</b><button type="button" class="linkbtn" data-act="findskip">${tx("Gewicht steht, Arbeitssätze")}</button></div>`
       : ui.mode === "ramp" ? `<div class="modebar" role="status"><b>${tx("Aufwärmen {n} von {m}", {n: warms.length + 1, m: St.warmupRamp(e, ui.rampKg).length})}</b><button type="button" class="linkbtn" data-act="rampskip">${tx("Überspringen")}</button></div>`
       : st !== "work" ? `<div class="modebar" role="status"><b>${st === "warm" ? tx("Aufwärmsatz") : tx("Drop-Satz")}</b><button type="button" class="linkbtn" data-act="stype" data-v="work">${tx("Zurück zum Arbeitssatz")}</button></div>`
-      : rampOffer(e, it, sug, all)}
+      : findOffer(e, it, sug, all) || rampOffer(e, it, sug, all)}
     ${noLoad(e) ? "" : `<div class="stepper" role="group" aria-labelledby="kg-l">
       <button data-act="kg" data-d="-1" aria-label="${tx("Gewicht um {n} Kilo verringern", {n: fmt(e.step)})}">−</button>
       <div class="val"><input id="kgIn" class="v num" data-on="kgin" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${fmt(ui.kg)}" aria-describedby="kg-l"><label id="kg-l" for="kgIn" class="u">${bw ? tx("kg zusätzlich") : "kg"}<span class="sr"> · ${tx("antippen zum Eintippen")}</span></label></div>
       <button data-act="kg" data-d="1" aria-label="${tx("Gewicht um {n} Kilo erhöhen", {n: fmt(e.step)})}">+</button></div>${plateLine(e)}`}
     <div class="stepper" role="group" aria-labelledby="reps-l">
       <button data-act="reps" data-d="-1" aria-label="${e.unit === "s" ? tx("5 Sekunden weniger") : tx("Eine Wiederholung weniger")}">−</button>
-      <div class="val"><input id="repsIn" class="v num" data-on="repsin" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="${ui.reps}"><label id="reps-l" for="repsIn" class="u">${St.repWord(e)}</label></div>
+      <div class="val"><input id="repsIn" class="v num" data-on="repsin" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" value="${ui.reps}"><label id="reps-l" for="repsIn" class="u">${St.repWord(e)}${st === "work" && ui.mode !== "find" ? ` <span class="goal">· ${tx("Ziel")} ${it.min === it.max ? it.max : `${it.min}–${it.max}`}</span>` : ""}</label></div>
       <button data-act="reps" data-d="1" aria-label="${e.unit === "s" ? tx("5 Sekunden mehr") : tx("Eine Wiederholung mehr")}">+</button></div>
     ${(D().settings.rir && st !== "warm" && !isMobility(e)) || ui.mode === "find" ? `<div class="rirrow" role="group" aria-label="${tx("Wie viele Wdh. wären noch gegangen?")} ${tx("(optional)")}"><span class="rirl" aria-hidden="true">${tx("Reserve")}</span>
       <div class="rir">${[0, 1, 2, 3, 4].map(r => `<button type="button" data-act="rir" data-v="${r}" aria-pressed="${ui.rir === r}">${r === 4 ? "4+" : r}</button>`).join("")}</div></div>` : ""}
-    <div class="actionbar"><button class="btn primary" data-act="saveset" id="saveset">${ui.mode === "find" ? tx("Testsatz speichern") : st === "warm" ? tx("Aufwärmsatz speichern") : st === "drop" ? tx("Drop-Satz speichern") : tx("Satz {n} speichern", {n: logged.length + 1})}</button></div>`}
+    <div class="actionbar"><button class="btn primary" data-act="saveset" id="saveset">${ui.mode === "find" ? tx("Testsatz speichern") : st === "warm" ? tx("Aufwärmsatz speichern") : st === "drop" ? tx("Drop-Satz speichern") : tx("Satz {n} speichern", {n: logged.length + 1})}${resting ? "" : `<small class="btn-sub">${afterText(st, it)}</small>`}</button></div>`}
     ${setTable(a, i, it, e, all, logged, target, done, st, sug, form)}
     <div class="row-btns" style="margin-top:16px">${it.skipped ? `<button class="btn small" data-act="unskip" data-i="${i}">${tx("Wieder aufnehmen")}</button>` : ""}<button class="btn small" data-act="note" aria-haspopup="dialog">${note ? tx("Notiz ändern") : tx("Notiz")}</button><button class="btn small" data-act="exmore" aria-haspopup="dialog">${tx("Mehr …")}</button></div>
     <p class="meta" style="margin-top:12px">${next >= 0 ? tx("Danach: {name}", {name: esc(exName(St.ex(a.queue[next].exId)))}) : tx("Das ist die letzte offene Übung.")}</p>
@@ -801,6 +812,11 @@ function findChip(e, it, warms) {
     : tx("Letzter Testsatz: {w} × {r}, {rir} in Reserve. Nächster Versuch etwas angepasst.", {w: St.fmtW(e, t.kg), r: t.reps, rir: t.rir === 4 ? "4+" : t.rir});
   return `<div class="target"><span class="tv num">${fmt(ui.kg)} kg × ${ui.reps}</span><span class="ts">${tx("Testsatz")}</span></div><p class="hint2">${esc(msg)}</p>`;
 }
+// Gewichtsfindung als Angebot (Einstellung „Nur auf Knopfdruck“)
+function findOffer(e, it, sug, all) {
+  if (D().settings.findMode !== "offer" || sug.kind !== "new" || e.unit !== "kg" || all.length || it.deload || ui.found != null) return "";
+  return `<div class="rampoffer"><span><b>${tx("Gewicht unbekannt?")}</b> ${tx("Testsätze finden es.")}</span><button type="button" class="btn small" data-act="findgo">${tx("Gewicht finden")}</button></div>`;
+}
 // Angebot für die Aufwärmrampe bei schweren Grundübungen, solange noch kein Satz eingetragen ist
 function rampOffer(e, it, sug, all) {
   if (all.length || it.deload) return "";
@@ -815,16 +831,28 @@ function recentList(e) {
   const line = sets => { if (noLoad(e)) return sets.map(x => `${x.reps}${e.unit === "s" ? " s" : ""}`).join(", ");
     const g = []; sets.forEach(x => { const l = g[g.length - 1]; if (l && l.kg === x.kg) l.r.push(x.reps); else g.push({kg: x.kg, r: [x.reps]}); });
     return g.map(x => `${kgCell(e, x.kg)} × ${x.r.join(", ")}`).join(" · "); };
-  return `<details class="recent"><summary>${tx("Letzte Trainings")}<span class="rc-last num">${line(rows[0].sets)}</span></summary><ul>${rows.map(r => `<li><span>${esc(dateDe(r.date))}${r.deload ? ` <small>${tx("Entlastung")}</small>` : ""}</span><span class="num">${line(r.sets)}</span></li>`).join("")}</ul></details>`;
+  return `<details class="recent"><summary>${tx("Letzte Trainings")}</summary><ul>${rows.map(r => `<li><span>${esc(dateDe(r.date))}${r.deload ? ` <small>${tx("Entlastung")}</small>` : ""}</span><span class="num">${line(r.sets)}</span></li>`).join("")}</ul></details>`;
 }
 // Fester Platz für die Pause: gleiche Höhe mit und ohne laufenden Timer, damit nichts springt
 function restSlot(resting, form, st, it) {
-  if (resting) return `<div class="restslot on" role="group" aria-label="${tx("Pause")}"><span class="rs-l">${tx("Pause")}</span><span class="num rs-n" id="rt" aria-hidden="true">${restLeft()}</span>
-    <button class="btn small" data-act="rest30">+30 s</button><button class="btn small" data-act="skiprest">${tx("Beenden")}</button><i class="rs-bar" id="rtbar" aria-hidden="true"></i></div>`;
+  // Ab 0.13.3: Während der Pause ist die Restzeit das größte Element, dazu die Uhrzeit des Pausenendes
+  // (ein Blick auf die Sperrbildschirm-Uhr reicht). In den letzten 10 s färbt sich die ganze Fläche.
+  if (resting) return `<div class="restslot on${restEnding() ? " ending" : ""}" id="restslot" role="group" aria-label="${tx("Pause")}">
+    <div class="rs-top"><span class="rs-l">${tx("Pause")}</span><span class="rs-at num" id="rtat">${tx("weiter um {t}", {t: restAt()})}</span></div>
+    <div class="rs-main"><span class="num rs-n" id="rt" aria-hidden="true">${restLeft()}</span>
+    <button class="btn small" data-act="rest30">+30 s</button><button class="btn small" data-act="skiprest">${tx("Beenden")}</button></div><i class="rs-bar" id="rtbar" aria-hidden="true"></i></div>
+    ${D().settings.sound && !D().settings.muteHintDone ? `<p class="note mutehint">${tx("Die Glocke hörst du nur, wenn der Stummschalter am iPhone nicht auf lautlos steht. Schau sonst auf „weiter um“: Die Uhrzeit siehst du auch auf dem Sperrbildschirm.")} <button type="button" class="linkbtn" data-act="mutehintok">${tx("Verstanden")}</button></p>` : ""}`;
   const a = D().active, sn = form && st === "work" ? St.ssNext(a, a.idx) : null;
   if (sn && !sn.wrap) return `<div class="restslot"><span class="rs-l">${tx("Danach direkt: {name}", {name: esc(exName(St.ex(a.queue[sn.idx].exId)))})}</span></div>`;
   const r = !form ? 0 : st === "warm" ? (ui.mode === "find" ? 90 : 60) : st === "drop" ? 0 : it.rest;
   return `<div class="restslot"><span class="rs-l">${r ? tx("Danach {t} Pause", {t: fmtSec(r)}) : form ? tx("Danach keine Pause") : ""}</span></div>`;
+}
+// Ab 0.14.0 steht im Speichern-Knopf, was danach kommt (statt einer eigenen Zeile)
+function afterText(st, it) {
+  const a = D().active, sn = st === "work" ? St.ssNext(a, a.idx) : null;
+  if (sn && !sn.wrap) return tx("dann direkt {name}", {name: esc(exName(St.ex(a.queue[sn.idx].exId)))});
+  const r = st === "warm" ? (ui.mode === "find" ? 90 : 60) : st === "drop" ? 0 : it.rest;
+  return r ? tx("dann {t} Pause", {t: fmtSec(r)}) : tx("dann keine Pause");
 }
 // Selten gebrauchte Knöpfe im Training stecken in einem Blatt „Mehr …“
 function openExMore() {
@@ -844,36 +872,40 @@ function setTable(a, i, it, e, all, logged, target, done, st, sug, form) {
   const warm = all.filter(l => l.type === "warm"), rest = all.filter(l => l.type !== "warm");
   const rows = [];
   let wn = 0, n = 0;
+  // Ab 0.14.0: „Letztes Mal“ als graue Spalte. Satz k steht neben Satz k des letzten Trainings dieser Übung.
+  const prev = (St.recentFor(e.id, 1)[0] || {sets: []}).sets, prevCell = k => prev[k] ? `${noLoad(e) ? "" : kgCell(e, prev[k].kg) + "×"}${prev[k].reps}` : "";
   for (const l of warm) rows.push({l, lab: warm.length > 1 ? tx("Aufwärmen {n}", {n: ++wn}) : tx("Aufwärmen"), kind: "warm"});
   const cur = (lab, kind) => ({cur: true, lab, kind});
   if (form && st === "warm") rows.push(cur(warm.length ? tx("Aufwärmen {n}", {n: warm.length + 1}) : tx("Aufwärmen"), "warm"));
-  for (const l of rest) rows.push({l, lab: l.type === "drop" ? tx("Drop-Satz") : tx("Satz {n}", {n: ++n}), kind: l.type === "drop" ? "drop" : "work"});
+  for (const l of rest) rows.push({l, lab: l.type === "drop" ? tx("Drop-Satz") : tx("Satz {n}", {n: ++n}), kind: l.type === "drop" ? "drop" : "work", wk: l.type === "drop" ? -1 : n - 1});
   if (form && st === "drop") rows.push(cur(tx("Drop-Satz"), "drop"));
   const lastWork = [...rest].reverse().find(l => l.type !== "drop");
   const plan = lastWork ? {kg: lastWork.kg, reps: lastWork.reps} : {kg: sug.kg, reps: sug.reps};
   for (let k = logged.length; k < target; k++) {
-    if (k === logged.length && !done && st === "work") rows.push(cur(tx("Satz {n}", {n: k + 1}), "work"));
-    else rows.push({open: true, lab: tx("Satz {n}", {n: k + 1}), kind: "work", extra: k >= it.sets});
+    if (k === logged.length && !done && st === "work") rows.push({...cur(tx("Satz {n}", {n: k + 1}), "work"), wk: k});
+    else rows.push({open: true, lab: tx("Satz {n}", {n: k + 1}), kind: "work", extra: k >= it.sets, wk: k});
   }
   if (!rows.length) return "";
   const kgTxt = v => kgCell(e, v);
   const kgSay = v => e.unit === "band" ? tx("Band") : e.unit === "s" ? tx("Halten") : e.unit === "bw" ? (v ? tx("Körpergewicht plus {n} Kilo", {n: fmt(v)}) : tx("Körpergewicht")) : tx("{n} Kilo", {n: fmt(v)});
   const showRir = D().settings.rir !== false && !isMobility(e);
   const rirCell = v => showRir ? `<span class="c-n c-rir">${v}</span>` : "";
+  const hasPrev = prev.length > 0;
+  const pc = r => hasPrev ? `<span class="c-prev num">${r.wk >= 0 && r.wk != null ? prevCell(r.wk) : ""}</span>` : "";
   const lab = r => r.kind === "drop" ? `<span aria-hidden="true">↳ </span>${r.lab}` : r.lab;
   const body = rows.map(r => {
     if (r.l) {
       const k = a.sets.indexOf(r.l);
       return `<li class="done ${r.kind}"><button type="button" class="srow" data-act="editset" data-k="${k}" aria-haspopup="dialog" aria-label="${tx("{lab}, erledigt: {kg} mal {reps}", {lab: r.lab, kg: kgSay(r.l.kg), reps: r.l.reps})}${r.l.rir != null ? `, RIR ${rir(r.l)}` : ""}. ${tx("Bearbeiten")}">
-        <span class="c-lab">${lab(r)}</span><span class="c-n">${kgTxt(r.l.kg)}</span><span class="c-n">${r.l.reps}</span>${rirCell(rir(r.l))}<span class="c-st" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button></li>`;
+        <span class="c-lab">${lab(r)}</span>${pc(r)}<span class="c-n">${kgTxt(r.l.kg)}</span><span class="c-n">${r.l.reps}</span>${rirCell(rir(r.l))}<span class="c-st" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button></li>`;
     }
-    if (r.cur) return `<li class="now ${r.kind}" aria-current="step"><span class="sr">${tx("{lab}, jetzt dran, eingestellt sind die Werte oben.", {lab: r.lab})}</span><div class="srow" aria-hidden="true"><span class="c-lab">${lab(r)}</span><span class="c-n" id="curKg">${kgTxt(ui.kg)}</span><span class="c-n" id="curReps">${ui.reps}</span>${rirCell("–")}<span class="c-st"><span class="nowtag">${tx("jetzt")}</span></span></div></li>`;
+    if (r.cur) return `<li class="now ${r.kind}" aria-current="step"><span class="sr">${tx("{lab}, jetzt dran, eingestellt sind die Werte oben.", {lab: r.lab})}</span><div class="srow" aria-hidden="true"><span class="c-lab">${lab(r)}</span>${pc(r)}<span class="c-n" id="curKg">${kgTxt(ui.kg)}</span><span class="c-n" id="curReps">${ui.reps}</span>${rirCell("–")}<span class="c-st"><span class="nowtag">${tx("jetzt")}</span></span></div></li>`;
     const reps = it.min === it.max ? `${it.max}` : `${it.min}–${it.max}`;
-    return `<li class="open"><span class="sr">${r.lab}${r.extra ? ", " + tx("Extra-Satz") : ""}, ${tx("offen, geplant {kg} mal {reps}", {kg: kgSay(plan.kg), reps: reps.replace("–", " " + tx("bis") + " ")})}</span><div class="srow" aria-hidden="true"><span class="c-lab">${r.lab}${r.extra ? `<span class="xtag">${tx("extra")}</span>` : ""}</span><span class="c-n">${kgTxt(plan.kg)}</span><span class="c-n">${reps}</span>${rirCell("–")}<span class="c-st"></span></div></li>`;
+    return `<li class="open"><span class="sr">${r.lab}${r.extra ? ", " + tx("Extra-Satz") : ""}, ${tx("offen, geplant {kg} mal {reps}", {kg: kgSay(plan.kg), reps: reps.replace("–", " " + tx("bis") + " ")})}</span><div class="srow" aria-hidden="true"><span class="c-lab">${r.lab}${r.extra ? `<span class="xtag">${tx("extra")}</span>` : ""}</span>${pc(r)}<span class="c-n">${kgTxt(plan.kg)}</span><span class="c-n">${reps}</span>${rirCell("–")}<span class="c-st"></span></div></li>`;
   }).join("");
   const wDone = logged.length, summary = done ? tx("{n} von {m} Sätzen erledigt", {n: wDone, m: target}) : `${tx("Satz {n} von {m}", {n: Math.min(wDone + 1, target), m: target})}${target - wDone - 1 > 0 ? ", " + tx("danach noch {n} offen", {n: target - wDone - 1}) : ", " + tx("der letzte")}`;
   return `<h2 class="sec" id="sets-h" style="margin-top:8px">${tx("Sätze")} <span class="sec-sub">${summary}</span></h2>
-    <div class="sets"><div class="sethead ${showRir ? "" : "norir"}" aria-hidden="true"><span class="c-lab"></span><span class="c-n">${noLoad(e) ? "" : e.unit === "bw" ? "+kg" : "kg"}</span><span class="c-n">${St.repShort(e)}</span>${showRir ? `<span class="c-n c-rir">RIR</span>` : ""}<span class="c-st"></span></div>
+    <div class="sets${hasPrev ? " hasprev" : ""}"><div class="sethead ${showRir ? "" : "norir"}" aria-hidden="true"><span class="c-lab"></span>${hasPrev ? `<span class="c-prev">${tx("zuletzt")}</span>` : ""}<span class="c-n">${noLoad(e) ? "" : e.unit === "bw" ? "+kg" : "kg"}</span><span class="c-n">${St.repShort(e)}</span>${showRir ? `<span class="c-n c-rir">RIR</span>` : ""}<span class="c-st"></span></div>
     <ol class="setlist ${showRir ? "" : "norir"}" aria-labelledby="sets-h">${body}</ol></div>`;
 }
 // Gewichtsspalte der Satz-Tabelle: Band, Halten (–), Körpergewicht (KG oder +Zusatz), sonst kg
@@ -882,6 +914,21 @@ const fmtSec = sec => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0
 function restLeft() {
   const s = Math.max(0, Math.ceil((D().active.restEnd - Date.now()) / 1000));
   return fmtSec(s);
+}
+// Uhrzeit des Pausenendes, z. B. 18:42
+const restAt = () => new Date(D().active.restEnd).toLocaleTimeString(L(), {hour: "2-digit", minute: "2-digit"});
+const restEnding = () => { const a = D().active, left = a ? a.restEnd - Date.now() : 0; return left > 0 && left <= 10000; };
+// Bisherige Trainingsdauer für die Kopfzeile
+function elapsedText() {
+  const a = D().active; if (!a || !a.start) return "";
+  const m = Math.max(0, Math.floor((Date.now() - new Date(a.start)) / 60000));
+  return m < 60 ? tx("{n} Min.", {n: m}) : tx("{h}:{m} Std.", {h: Math.floor(m / 60), m: String(m % 60).padStart(2, "0")});
+}
+// Anzeige der laufenden Pause auffrischen (Restzeit, Uhrzeit, Färbung der letzten 10 s)
+function refreshRest() {
+  const el = $("#rt"); if (el) el.textContent = restLeft();
+  const at = $("#rtat"); if (at) at.textContent = tx("weiter um {t}", {t: restAt()});
+  const slot = $("#restslot"); if (slot) slot.classList.toggle("ending", restEnding());
 }
 let lastRestState = false;
 // Pausenbalken (0.12.2): läuft flüssig statt sekundenweise. Eine lineare Web-Animation von der aktuellen Restzeit
@@ -903,9 +950,10 @@ const syncRestBars = () => { syncRestBar($("#rtbar")); if (!mini.hidden) syncRes
 document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") return; document.querySelectorAll("#rtbar, #mini .mi-bar").forEach(b => { b.dataset.k = "-"; }); syncRestBars(); });
 setInterval(() => {
   const a = D() && D().active;
+  const el2 = $("#elapsed"); if (el2 && a) el2.textContent = elapsedText();
   if (!a || !a.restEnd) return;
-  const left = a.restEnd - Date.now(), el = $("#rt");
-  if (left > 0) { if (el) el.textContent = restLeft(); syncRestBar($("#rtbar")); lastRestState = true; updateMini(); return; }
+  const left = a.restEnd - Date.now();
+  if (left > 0) { refreshRest(); syncRestBar($("#rtbar")); lastRestState = true; updateMini(); return; }
   a.restEnd = 0; persist();
   if (lastRestState) {
     say(tx("Pause vorbei.")); if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
@@ -926,15 +974,17 @@ function miniText() {
   const i = St.firstOpen(a, a.idx) < 0 ? -1 : a.idx, it = i >= 0 ? a.queue[i] : null;
   const resting = a.restEnd > Date.now();
   const name = it ? exName(St.ex(it.exId)) : tx("Alle Übungen erledigt");
-  const sub = resting ? tx("Pause · noch {t}", {t: restLeft()}) : it ? tx("Satz {n} von {m} · bereit", {n: Math.min(St.workFor(a, i).length + 1, St.targetSets(it)), m: St.targetSets(it)}) : tx("Zum Speichern öffnen");
+  const sub = resting ? tx("Pause · noch {t} · weiter um {at}", {t: restLeft(), at: restAt()}) : it ? tx("Satz {n} von {m} · bereit", {n: Math.min(St.workFor(a, i).length + 1, St.targetSets(it)), m: St.targetSets(it)}) : tx("Zum Speichern öffnen");
   return {name, sub, resting};
 }
 function renderMini() {
-  const on = !!(D().active && ui.mini && !location.hash.startsWith("#/training"));
+  // Ab 0.14.0: Auf „Heute“ übernimmt der große Knopf „Training fortsetzen“ (mit Pause/Satz darunter), kein zweiter Mini-Player
+  const on = !!(D().active && ui.mini && !location.hash.startsWith("#/training") && !$("#resumebtn"));
   mini.hidden = !on; document.body.classList.toggle("hasmini", on);
   if (on) updateMini(true);
 }
 function updateMini(force) {
+  const rs = $("#resumesub"); if (rs && D().active) { const t = miniText(); if (t) rs.textContent = t.name + " · " + t.sub; }
   if (mini.hidden) return;
   const t = miniText(); if (!t) { renderMini(); return; }
   if (force || !mini.firstChild) mini.innerHTML = `<span class="mi-ic" aria-hidden="true"><svg viewBox="0 0 28 28" width="22" height="22" fill="currentColor"><rect x="1" y="11" width="3" height="6" rx="1.5"/><rect x="24" y="11" width="3" height="6" rx="1.5"/><rect x="4.5" y="7" width="4.5" height="14" rx="2"/><rect x="19" y="7" width="4.5" height="14" rx="2"/><rect x="9" y="12.5" width="10" height="3" rx="1"/></svg></span>
@@ -1082,7 +1132,16 @@ function openOverview() {
       return `<li><div class="edrow"><span class="t">${k + 1}. ${name}</span><span class="num">${q.skipped ? tx("ausgelassen") : `${n}/${t}`}</span></div>
       <div class="edtools">${q.skipped ? `<button class="push" data-act="unskip" data-i="${k}">${tx("Wieder aufnehmen")}</button>`
         : k === a.idx ? "" : n < t ? `<button class="push" data-act="jump" data-i="${k}">${tx("Jetzt machen")}</button>` : `<button class="push" data-act="jump" data-i="${k}">${tx("Ansehen &amp; korrigieren")}</button>`}</div></li>`; }).join("")}
-    </ol><button class="btn" data-act="close">${tx("Schließen")}</button>`);
+    </ol><button class="btn" data-act="addtoday">${tx("+ Übung für heute")}</button><button class="btn" data-act="close">${tx("Schließen")}</button>`);
+}
+// Ab 0.14.0: Übung spontan ins laufende Training aufnehmen. Der Plan bleibt; am Ende fragt die Zusammenfassung, ob sie dauerhaft rein soll.
+function addToday(exId) {
+  const a = D().active, e = St.ex(exId), p = St.plan(a.planId), [sets, min, max, rest] = schemeFor(e, p ? p.goal : "");
+  const last = a.queue[a.queue.length - 1]; if (last && last.ss) delete last.ss;
+  a.queue.push({slotId: null, exId, sets: a.deload ? St.deloadSets(sets) : sets, min, max, rest: St.restFor({sets, min, max, rest, exId}), skipped: false, extra: 0, added: true, ...(a.deload ? {deload: true} : {})});
+  a.idx = a.queue.length - 1; ui.pin = null; ui.key = ""; ui.summary = false; persist(); rerender(); view.scrollTop = 0;
+  toast(tx("{name} für heute hinzugefügt. Dein Plan bleibt, wie er ist.", {name: exName(e)}));
+  const h = view.querySelector("h1"); if (h) h.focus();
 }
 
 function viewSummary() {
@@ -1091,6 +1150,7 @@ function viewSummary() {
   const devs = [];
   a.queue.forEach((q, k) => {
     const day = p && p.days.find(d => d.id === a.dayId), slot = day && day.slots.find(s => s.id === q.slotId);
+    if (q.added) { if (!q.skipped && St.workFor(a, k).length) devs.push({k, kind: "add", label: tx("{name} dauerhaft in den Plan aufnehmen", {name: exName(St.ex(q.exId))})}); return; }
     if (!slot) return;
     const name = exName(St.ex(q.exId));
     if (q.swapFrom && St.ex(q.swapFrom)) { if (!q.skipped && slot.exId === q.swapFrom) devs.push({k, kind: "swap", label: tx("{from} im Plan dauerhaft durch {to} ersetzen", {from: exName(St.ex(q.swapFrom)), to: name})}); return; }
@@ -1399,6 +1459,9 @@ function viewMore(sub) {
       <label class="row" for="s-fig"><span>${tx("Ausführung im Training zeigen")}</span><input id="s-fig" class="switch" type="checkbox" role="switch" data-on="showfig" ${s.showFig !== false ? "checked" : ""}></label>
     </div>
     ${iL(tx("Glocke, Ansage und Hintergrund"), tx("Die Glocke mischt sich mit deiner Musik und kommt nur, wenn der Stummschalter nicht auf lautlos steht. Die Ansage spricht eine englische Stimme deines Geräts, nur solange SATZ offen ist. „Auch im Hintergrund läuten“ spielt die Pause wie Musik ab: Die Glocke kommt dann auch bei gesperrtem Bildschirm oder in einer anderen App, aber iOS pausiert dafür deine Musik, und du musst sie danach selbst wieder starten. Wer Musik hört, lässt es aus. Während des Trainings bleibt der Bildschirm an."))}
+    <label class="field" style="margin-top:16px">${tx("Gewichtsfindung bei neuen Übungen")} <select data-on="findmode">
+      <option value="auto" ${s.findMode !== "offer" ? "selected" : ""}>${tx("Automatisch mit Testsätzen")}</option>
+      <option value="offer" ${s.findMode === "offer" ? "selected" : ""}>${tx("Nur auf Knopfdruck")}</option></select></label>
     <label class="field" style="margin-top:16px">${tx("Standardpause")} <select data-on="rest">
       <option value="0" ${!s.rest ? "selected" : ""}>${tx("Automatisch (schwere Grundübungen 180 s, andere 120 s, Isolation 90 s)")}</option>
       ${[60, 90, 120, 180].map(r => `<option value="${r}" ${s.rest === r ? "selected" : ""}>${tx("{n} s für alle", {n: r})}</option>`).join("")}</select></label>
@@ -1627,9 +1690,12 @@ const A = {
     ui.key = ""; persist(); rerender(); view.querySelector("h1").focus();
     toast(tx("{name} ausgelassen.", {name}), () => { a.queue[i].skipped = false; a.idx = i; ui.summary = false; ui.key = ""; persist(); rerender(); view.querySelector("h1").focus(); });
   },
-  rest30: () => { const a = D().active; a.restEnd += 30000; a.restTotal = (a.restTotal || 0) + 30; scheduleBeep((a.restEnd - Date.now()) / 1000); persist(); const el = $("#rt"); if (el) el.textContent = restLeft(); syncRestBars(); say(tx("Pause verlängert, noch {t} Sekunden.", {t: restLeft().replace(":", " " + tx("Minuten") + " ")})); },
+  rest30: () => { const a = D().active; a.restEnd += 30000; a.restTotal = (a.restTotal || 0) + 30; scheduleBeep((a.restEnd - Date.now()) / 1000); persist(); refreshRest(); syncRestBars(); say(tx("Pause verlängert, noch {t} Sekunden.", {t: restLeft().replace(":", " " + tx("Minuten") + " ")})); },
+  mutehintok: t => { D().settings.muteHintDone = true; persist(); const n = t.closest(".mutehint"); if (n) n.remove(); },
   skiprest: () => { D().active.restEnd = 0; lastRestState = false; cancelBeep(); readSetInputs(); persist(); rerender("#saveset"); },
   overview: () => openOverview(),
+  addtoday: () => openPicker(exId => { pickCb = null; opener = null; closeDialog(); addToday(exId); }),
+  findgo: () => { readSetInputs(); const a = D().active; ui.mode = "find"; ui.stype = "warm"; ui.key = ui.key.replace(/:\d+:\d+$/, ":x:x"); rerender("#saveset"); say(tx("Gewichtsfindung gestartet. Testsätze zählen als Aufwärmsätze.")); },
   mini: () => minimize(),
   maxi: () => go("#/training"),
   exprev: () => moveEx(-1),
@@ -1650,7 +1716,9 @@ const A = {
     const a = D().active, p = St.plan(a.planId), checked = [...view.querySelectorAll('input[name="dev"]:checked')].map(c => ui.devs[+c.value]);
     const day = p && p.days.find(d => d.id === a.dayId);
     checked.forEach(dv => {
-      const q = a.queue[dv.k], idx = day.slots.findIndex(s => s.id === q.slotId);
+      const q = a.queue[dv.k];
+      if (dv.kind === "add") { if (day) day.slots.push({id: St.uid(), exId: q.exId, sets: q.sets + q.extra, min: q.min, max: q.max, rest: 0}); return; }
+      const idx = day.slots.findIndex(s => s.id === q.slotId);
       if (idx < 0) return;
       if (dv.kind === "swap") { const sl = day.slots[idx]; day.slots[idx] = {...sl, exId: q.exId, ...swapScheme(sl, St.ex(sl.exId), St.ex(q.exId))}; }
       else if (dv.kind === "remove") day.slots.splice(idx, 1); else day.slots[idx].sets = q.sets + q.extra;
@@ -1809,6 +1877,7 @@ document.addEventListener("change", ev => {
   if (k === "icstime" || k === "icsbefore") { const r = remindCfg(); if (k === "icstime") { if (/^\d{2}:\d{2}$/.test(el.value)) r.time = el.value; } else r.before = +el.value; D().settings.remind = r; persist(); }
   if (k === "contrast" || k === "rir") { D().settings[k] = el.checked; persist(); applySettings(); }
   if (k === "rest") { D().settings.rest = +el.value; persist(); }
+  if (k === "findmode") { D().settings.findMode = el.value === "offer" ? "offer" : "auto"; persist(); }
   if (k === "kgin" || k === "repsin") { readSetInputs(); el.value = k === "kgin" ? fmt(ui.kg) : ui.reps; }
   if (k === "sound") { D().settings.sound = el.checked; persist(); ["#s-voice", "#s-bg"].forEach(q => { const v = $(q); if (v) v.disabled = !el.checked; }); }
   if (k === "bgbell") { D().settings.bgBell = el.checked; persist(); }
