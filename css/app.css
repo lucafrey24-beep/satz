@@ -124,7 +124,7 @@ main.modal:has(.actionbar){padding-bottom:calc(96px + env(safe-area-inset-bottom
 /* ---------- Tageswahl (Segmented Control) ---------- */
 .split{display:flex; gap:2px; padding:2px; margin:12px 0 16px; background:var(--fill); border-radius:10px; overflow-x:auto; scrollbar-width:none}
 .split::-webkit-scrollbar{display:none}
-.split button{flex:1 0 auto; min-width:92px; min-height:52px; border:0; border-radius:8px; background:transparent; text-align:center; padding:6px 10px}
+.split button{flex:1 1 0; min-width:76px; min-height:52px; border:0; border-radius:8px; background:transparent; text-align:center; padding:6px 6px}
 .split .d{display:block; font-weight:600; font-size:.88rem}
 .split .m{display:block; font-size:.7rem; color:var(--label-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:150px}
 .split button[aria-pressed="true"]{background:var(--card); box-shadow:0 2px 8px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.04)}
@@ -868,3 +868,22 @@ button.morerow{width:100%; border:0; background:transparent; font:inherit; text-
 .btn:has(> .btn-sub){flex-direction:column; justify-content:center; gap:0; line-height:1.2}
 /* Übungsname im Training in einer Zeile (Schrift passt sich an, siehe fitTitles) */
 .exhead h1.fit{white-space:nowrap; overflow-wrap:normal; -webkit-hyphens:manual; hyphens:manual; overflow:hidden}
+/* Laufen (ab 0.15.0) */
+.rmark{display:inline-block; min-width:18px; padding:0 3px; border-radius:6px; background:var(--tint-soft); color:var(--label); font-size:.62rem; font-weight:700; line-height:14px; font-variant-numeric:tabular-nums}
+.wklegend .rmark{margin-right:2px}
+.chart.bars rect{fill:var(--tint); opacity:.55}
+.chart.bars rect.cur{opacity:1}
+.chart.bars rect.plan{fill:none; stroke:var(--tint); stroke-width:1.5; stroke-dasharray:4 3; opacity:1}
+.chart.bars text{text-anchor:middle}
+.chart.bars text[text-anchor="end"]{text-anchor:end}
+.chart.bars text:not([text-anchor]){text-anchor:start}
+.rplan li{align-items:flex-start}
+.rplan li > span:first-child{flex:1; color:var(--label); text-align:left}
+.rplan li.today > span:first-child b{color:var(--tint)}
+.rst{font-size:.8rem}
+.rst.ok{color:var(--tint)}
+.rst.miss{color:var(--label-2)}
+.runs .setrow > span:first-child{flex:1}
+.runtoday{margin:4px 0 0}
+.paces{margin:6px 0 4px}
+.seg.wrap7 button{min-width:0; padding:0 2px}

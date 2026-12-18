@@ -8,6 +8,7 @@ import {BASIS} from "./basis.js";
 import * as I from "./i18n.js";
 import * as TOUR from "./tour.js";
 import * as UPD from "./update.js";
+import * as R from "./run.js";
 const tx = I.t, txn = I.tn, L = () => I.locale();
 
 /* ============ Hilfen ============ */
@@ -21,7 +22,7 @@ const iB = (title, html) => { INFOS[title] = html; return `<button type="button"
 const iL = (title, html) => { INFOS[title] = html; return `<button type="button" class="ilink" data-act="info" data-t="${esc(title)}" aria-haspopup="dialog">${ICO}<span>${esc(title)}</span></button>`; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const D = () => St.S;
-export const APP_VERSION = "0.14.2";
+export const APP_VERSION = "0.15.3";
 const ui = {day: null, eday: 0, summary: false, key: "", kg: 0, reps: 8, rir: null, draft: null, draftNew: false, pq: "", pm: "", kit: "", exq: "", histEx: ""};
 const fmt = St.fmt;
 const scheme = sl => `${sl.sets}×${sl.min}–${sl.max}${St.ex(sl.exId).unit === "s" ? " s" : ""}`;
@@ -119,7 +120,7 @@ function applySettings() {
 }
 
 /* ============ Router ============ */
-const ROUTES = {koerper: viewBody, heute: viewToday, kalender: viewCalendar, plaene: viewPlans, vorlage: viewTemplate, plan: viewEditor, uebungen: viewExercises, verlauf: viewHistory, ernaehrung: viewNutrition, mehr: viewMore, training: viewTraining};
+const ROUTES = {koerper: viewBody, heute: viewToday, kalender: viewCalendar, plaene: viewPlans, vorlage: viewTemplate, plan: viewEditor, uebungen: viewExercises, verlauf: viewHistory, laufen: viewRun, ernaehrung: viewNutrition, mehr: viewMore, training: viewTraining};
 function route() {
   const parts = location.hash.replace(/^#\/?/, "").split("/");
   let name = parts[0] || "heute";
@@ -155,7 +156,7 @@ function maybeTour() {
 }
 // Heute ist Trainingstag laut Kalender und es gibt heute noch kein Training. Sonst heißt der Tag oben „Als Nächstes“.
 const todayIsTraining = () => { const k = dkey(); return St.planFor(k) === "train" && !(St.weekDays().find(x => x.key === k) || {n: 0}).n; };
-const tabFor = n => ({kalender: "heute", vorlage: "plaene", plan: "plaene", uebungen: "plaene", koerper: "plaene"})[n] || n;
+const tabFor = n => ({kalender: "heute", laufen: "heute", vorlage: "plaene", plan: "plaene", uebungen: "plaene", koerper: "plaene"})[n] || n;
 function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
 // Ab 0.14.0 (Lucas Wunsch): Der Übungsname im Training steht in einer Zeile. Passt er nicht, wird die Schrift
 // kleiner (bis 35 %, mindestens 18 px). Nur wenn auch das nicht reicht (sehr lange Namen bei sehr großer Schrift), bricht er um.
@@ -177,7 +178,7 @@ function rerender(focusSel) {
   AN.startAnim(); syncRestBars();
   if (focusSel) { const f = view.querySelector(focusSel); if (f) f.focus({preventScroll: false}); }
 }
-const BACK = {kalender: ["#/heute", "Heute"], vorlage: ["#/plaene", "Pläne"], plan: ["#/plaene", "Pläne"], uebungen: ["#/plaene", "Pläne"], koerper: ["#/plaene", "Pläne"]};
+const BACK = {kalender: ["#/heute", "Heute"], laufen: ["#/heute", "Heute"], vorlage: ["#/plaene", "Pläne"], plan: ["#/plaene", "Pläne"], uebungen: ["#/plaene", "Pläne"], koerper: ["#/plaene", "Pläne"]};
 function renderBar(training, name, sub) {
   const a = D().active, back = BACK[name] || (name === "mehr" && sub ? ["#/mehr", "Mehr"] : null);
   bar.classList.remove("titled");
@@ -198,9 +199,10 @@ view.addEventListener("scroll", () => {
 }, {passive: true});
 
 /* ============ Bausteine ============ */
-function dayBar(p, sel, act, label, add) {
+function dayBar(p, sel, act, label, add, run) {
   return `<div class="split" role="group" aria-label="${label}">
     ${p.days.map((d, i) => `<button type="button" aria-pressed="${i === sel}" data-act="${act}" data-i="${i}"><span class="d">${tx("Tag {n}", {n: i + 1})}</span><span class="m">${esc(lib(d.name))}</span></button>`).join("")}
+    ${run ? `<button type="button" aria-pressed="${sel === "run"}" data-act="pickday" data-i="run"><span class="d">${tx("Laufen")}</span><span class="m">${esc(run)}</span></button>` : ""}
     ${add ? `<button type="button" class="add" data-act="addday" aria-label="${tx("Tag hinzufügen")}"><span class="d" aria-hidden="true">+</span><span class="m">${tx("Tag")}</span></button>` : ""}
   </div>`;
 }
@@ -332,11 +334,11 @@ function viewCalendar() {
   D().sessions.forEach(x => { const k = St.sessionDay(x); byDay[k] = (byDay[k] || 0) + 1; });
   const name = first.toLocaleDateString(L(), {month: "long", year: "numeric"});
   const cells = Array.from({length: len}, (_, i) => {
-    const key = St.dateKey(new Date(y, m, i + 1, 12)), d = {key, n: byDay[key] || 0}, k = dayState(d, todayKey), ov = St.dayOverride(key);
+    const key = St.dateKey(new Date(y, m, i + 1, 12)), d = {key, n: byDay[key] || 0}, k = dayState(d, todayKey), ov = St.dayOverride(key), rk = R.runsOn(key).reduce((a, r) => a + r.km, 0);
     const long = new Date(key + "T12:00:00").toLocaleDateString(L(), {weekday: "long", day: "numeric", month: "long"});
     return `<li class="d-${k}${key === todayKey ? " today" : ""}${ov ? " ovr" : ""}"${i === 0 ? ` style="grid-column-start:${lead + 1}"` : ""}>
-      <button type="button" data-act="calday" data-k="${key}" aria-haspopup="dialog" aria-label="${long}${key === todayKey ? ", " + tx("heute") : ""}: ${d.n ? txn(d.n, "{n} Training erledigt", "{n} Trainings erledigt") : tx(DAYSR[k] || "kein Training")}${ov ? ", " + tx("geändert") : ""}">
-      <span class="cnum">${i + 1}</span><span class="dot" aria-hidden="true">${k === "done" && d.n > 1 ? d.n : DAYSYM[k]}</span></button></li>`;
+      <button type="button" data-act="calday" data-k="${key}" aria-haspopup="dialog" aria-label="${long}${key === todayKey ? ", " + tx("heute") : ""}: ${d.n ? txn(d.n, "{n} Training erledigt", "{n} Trainings erledigt") : tx(DAYSR[k] || "kein Training")}${ov ? ", " + tx("geändert") : ""}${rk ? ", " + tx("Lauf {k}", {k: km(rk)}) : ""}">
+      <span class="cnum">${i + 1}</span><span class="dot" aria-hidden="true">${k === "done" && d.n > 1 ? d.n : DAYSYM[k]}</span>${rk ? `<span class="rmark" aria-hidden="true">${fmt(Math.round(rk))}</span>` : ""}</button></li>`;
   }).join("");
   const wk = St.weekStart(), goal = St.weekGoalFor(wk);
   view.innerHTML = `<h1 class="big">${tx("Kalender")}</h1>
@@ -346,7 +348,7 @@ function viewCalendar() {
         <span class="mnav"><button type="button" class="linkbtn" data-act="cprev" aria-label="${tx("Vorheriger Monat")}">‹</button><button type="button" class="linkbtn" data-act="cnext" aria-label="${tx("Nächster Monat")}">›</button></span></div>
       <ol class="calhead" aria-hidden="true">${WD().map(w => `<li>${w}</li>`).join("")}</ol>
       <ol class="calgrid">${cells}</ol>
-      <ul class="wklegend" aria-hidden="true">${["done", "plan", "rest", "pause"].map(k => `<li class="d-${k}"><span class="dot">${DAYSYM[k]}</span>${tx({done: "erledigt", plan: "geplant", rest: "Ruhetag", pause: "Pause"}[k])}</li>`).join("")}<li class="ovr"><span class="ovmark"></span>${tx("geändert")}</li></ul>
+      <ul class="wklegend" aria-hidden="true">${["done", "plan", "rest", "pause"].map(k => `<li class="d-${k}"><span class="dot">${DAYSYM[k]}</span>${tx({done: "erledigt", plan: "geplant", rest: "Ruhetag", pause: "Pause"}[k])}</li>`).join("")}<li class="ovr"><span class="ovmark"></span>${tx("geändert")}</li>${R.runs().length ? `<li><span class="rmark">km</span>${tx("gelaufen")}</li>` : ""}</ul>
       <p class="meta">${goal ? txn(goal, "Diese Woche: Ziel {n} Training.", "Diese Woche: Ziel {n} Trainings.") : tx("Diese Woche: Pausenwoche.")} ${off ? `<button type="button" class="linkbtn" data-act="ctoday">${tx("Zum heutigen Monat")}</button>` : ""}</p>
     </section>
     <div class="row-btns"><button type="button" class="btn" data-act="calrange" aria-haspopup="dialog">${tx("Zeitraum pausieren (Urlaub, krank)")}</button>
@@ -361,7 +363,7 @@ function openCalDay(key) {
   const targets = Array.from({length: 7}, (_, i) => St.keyAdd(wk, i)).filter(k => k !== key && k >= todayKey && St.planFor(k) !== "train" && St.planFor(k) !== "pause");
   const opt = v => `<li><button type="button" data-act="calset" data-k="${key}" data-v="${v}" aria-pressed="${cur === v}"><b>${tx(CALNAME[v])}</b><span class="pwstate d-${v === "train" ? "plan" : v}"><span class="dot" aria-hidden="true">${DAYSYM[v === "train" ? "plan" : v]}</span>${cur === v ? tx("ausgewählt") : ""}</span></button></li>`;
   openDialog(`<h2 id="dlg-h">${esc(long)}</h2>
-    <p class="meta" style="text-align:center;margin-top:-10px">${n ? txn(n, "{n} Training erledigt.", "{n} Trainings erledigt.") + " " : ""}${weekPaused ? tx("Die ganze Woche ist pausiert.") : ov ? tx("Geändert. Laut Wochenmuster: {x}.", {x: tx(CALNAME[St.patternFor(key)])}) : tx("Folgt dem Wochenmuster.")}</p>
+    <p class="meta" style="text-align:center;margin-top:-10px">${n ? txn(n, "{n} Training erledigt.", "{n} Trainings erledigt.") + " " : ""}${R.runsOn(key).length ? tx("Gelaufen: {x}.", {x: runDoneTxt(R.runsOn(key))}) + " " : ""}${weekPaused ? tx("Die ganze Woche ist pausiert.") : ov ? tx("Geändert. Laut Wochenmuster: {x}.", {x: tx(CALNAME[St.patternFor(key)])}) : tx("Folgt dem Wochenmuster.")}</p>
     ${weekPaused ? "" : `<ul class="plist planweek" style="max-height:none">${["train", "rest", "pause"].map(opt).join("")}</ul>
     ${ov ? `<button type="button" class="linkbtn" data-act="calset" data-k="${key}" data-v="">${tx("Wie im Wochenmuster")}</button>` : ""}
     ${cur === "train" && !n && key >= todayKey ? `<h3 class="sec">${tx("Training verschieben")}</h3>
@@ -401,6 +403,9 @@ function viewToday() {
       <a class="btn primary" href="#/plan/${p.id}">${tx("Plan bearbeiten")}</a>`;
     return;
   }
+  // Ab 0.15.4: Der Lauf wird wie ein Trainingstag ausgewählt. Ist heute ein Lauf geplant und kein Krafttraining, ist er vorausgewählt.
+  const rk = dkey(), rplan = R.buildPlan(), ritem = rplan && R.planFor(rk, rplan), rdone = R.runsOn(rk).length;
+  if (ui.day === "run" || (ui.day == null && ritem && !rdone && !D().active && St.planFor(rk) !== "train")) return viewTodayRun(p, ritem);
   const di = ui.day != null && ui.day < p.days.length ? ui.day : St.nextDayIndex(p);
   const dlw = St.deloadNow(p), dsl = sl => dlw ? {...sl, sets: St.deloadSets(sl.sets)} : sl;
   const d = p.days[di], sets = d.slots.reduce((a, s) => a + dsl(s).sets, 0);
@@ -414,7 +419,7 @@ function viewToday() {
     ${cycleNote(p)}
     ${backupDue() ? `<div class="bkline"><span>${D().settings.lastBackup ? txn(St.daysSince(D().settings.lastBackup), "Letzte Sicherung vor {n} Tag.", "Letzte Sicherung vor {n} Tagen.") : tx("Noch keine Sicherung.")} ${iB(tx("Warum sichern?"), tx("Deine Trainings liegen nur auf diesem Gerät. Eine Sicherungsdatei schützt sie bei Verlust oder Handywechsel. Speichere sie zum Beispiel in iCloud Drive."))}</span>
       <button class="btn small primary" data-act="export">${tx("Sichern")}</button><button class="btn small" data-act="snoozebackup" aria-label="${tx("Später erinnern")}">${tx("Später")}</button></div>` : ""}
-    ${p.days.length > 1 ? dayBar(p, di, "pickday", tx("Trainingstag wählen")) : ""}
+    ${dayBar(p, di, "pickday", tx("Trainingstag wählen"), false, runBarLabel())}
     <p class="meta">${txn(d.slots.length, "{n} Übung", "{n} Übungen")} · ${txn(sets, "{n} Satz", "{n} Sätze")} · ${tx("ca. {n} Min.", {n: mins})}</p>
     <ol class="exlist" aria-label="${tx("Übungen")}">
       ${d.slots.map(sl => { const e = St.ex(sl.exId), l = St.lastSetsFor(sl.exId);
@@ -1195,7 +1200,7 @@ function monthCard() {
 function viewHistory() {
   const s = D(), ses = [...s.sessions].reverse();
   if (!ses.length) {
-    view.innerHTML = `<h1 class="big">${tx("Verlauf")}</h1><p>${tx("Noch keine Trainings. Nach deinem ersten Training siehst du hier, was sich bei jeder Übung verändert.")}</p>${weightSection()}${measureSection()}<div style="height:24px"></div>`;
+    view.innerHTML = `<h1 class="big">${tx("Verlauf")}</h1><p>${tx("Noch keine Trainings. Nach deinem ersten Training siehst du hier, was sich bei jeder Übung verändert.")}</p>${runHistCard()}${weightSection()}${measureSection()}<div style="height:24px"></div>`;
     return;
   }
   const exIds = [...new Set(s.sessions.flatMap(x => x.sets.map(y => y.exId)))];
@@ -1209,6 +1214,7 @@ function viewHistory() {
   const p = St.activePlan();
   view.innerHTML = `<h1 class="big">${tx("Verlauf")}</h1>
     ${monthCard()}
+    ${runHistCard()}
     ${weightSection()}
     ${measureSection()}
     ${changes.length ? `<h2 class="sec" style="margin-top:4px">${tx("Was sich verändert hat")} ${iB(tx("Was sich verändert hat"), tx("Schwerster Satz im ersten und im letzten Training."))}</h2><ul class="logged">
@@ -1559,6 +1565,233 @@ function backupDue() {
   return D().sessions.length >= 3 && (!s.lastBackup || St.daysSince(s.lastBackup) >= 14) && !(s.backupSnooze && St.daysSince(s.backupSnooze) < 7);
 }
 
+/* ============ Laufen (ab 0.15.0) ============
+   Läufe eintragen, Ausdauerziel (10 km, Halbmarathon, Marathon), Prognose, Plan bis zum Renntag.
+   Rechenlogik und Quellen in run.js. Der Plan wird bei jedem Anzeigen neu gerechnet und passt sich so an echte Läufe an. */
+const distName = d => d > 40 ? tx("Marathon") : d > 20 ? tx("Halbmarathon") : tx("10 km");
+const runType = t => ({easy: tx("Locker"), long: tx("Langer Lauf"), tempo: tx("Schwelle"), mrt: tx("Renntempo"), int: tx("Intervalle"), test: tx("Test"), race: tx("Wettkampf")})[t] || tx("Locker");
+const phaseName = p => ({base: tx("Basis"), build: tx("Aufbau"), spec: tx("Spezifisch"), taper: tx("Taper"), race: tx("Rennwoche")})[p] || "";
+const km = v => `${fmt(Math.round(v * 10) / 10)} km`;
+const paceTxt = sec => `${R.fmtPace(sec)} /km`;
+const longDay = k => new Date(k + "T12:00:00").toLocaleDateString(L(), {weekday: "long", day: "numeric", month: "long"});
+const shortDay = k => new Date(k + "T12:00:00").toLocaleDateString(L(), {weekday: "short", day: "numeric", month: "numeric"});
+function runItemText(i) {
+  const q = i.q;
+  if (i.kind === "race") return tx("Rennen: {dist}", {dist: distName(i.km)});
+  if (i.kind === "long") return i.mrt ? tx("Langer Lauf {km}, die letzten {m} km im Renntempo", {km: km(i.km), m: fmt(i.mrt)}) : tx("Langer Lauf {km}", {km: km(i.km)});
+  if (i.kind === "easy" || !q) return tx("Locker {km}", {km: km(i.km)});
+  if (q.kind === "strides") return tx("Locker {km} mit {n} Steigerungen (je 20 s)", {km: km(i.km), n: q.n});
+  if (q.kind === "thr") return tx("{a} × {b} min Schwelle, 2 min Trabpause, mit Ein- und Auslaufen ca. {km}", {a: q.rep[0], b: q.rep[1], km: km(i.km)});
+  if (q.kind === "mrt") return tx("{m} km im Renntempo, mit Ein- und Auslaufen ca. {km}", {m: fmt(q.km), km: km(i.km)});
+  return tx("{a} × {b} km im Renntempo, 2–3 min Trabpause, gesamt ca. {km}", {a: q.rep[0], b: fmt(q.rep[1]), km: km(i.km)});
+}
+// Tempo-Hinweis zum geplanten Lauf: mit Prognose in min/km, sonst nach Gefühl
+function runPaceHint(i) {
+  const pc = R.paces();
+  const easy = pc ? tx("locker {a}–{b}", {a: R.fmtPace(pc.easy[0]), b: paceTxt(pc.easy[1])}) : tx("locker: Du kannst ganze Sätze reden");
+  if (i.kind === "race") return pc ? tx("Renntempo {p}", {p: paceTxt(pc.race)}) : "";
+  if (i.kind === "easy" || i.kind === "long" || !i.q || i.q.kind === "strides") return easy + (i.mrt && pc ? " · " + tx("Renntempo {p}", {p: paceTxt(pc.race)}) : "");
+  if (i.q.kind === "thr") return pc ? tx("Schwelle {p}", {p: paceTxt(pc.thr)}) : tx("Schwelle: unangenehm, aber kontrolliert");
+  return pc ? tx("Renntempo {p}", {p: paceTxt(pc.race)}) : tx("Renntempo: aus deinem Test, sonst nach Gefühl");
+}
+const runDone = key => R.runsOn(key);
+const runDoneTxt = list => list.map(r => `${km(r.km)}${r.sec ? " " + tx("in {t}", {t: R.fmtTime(r.sec)}) : ""}`).join(", ");
+// Untertitel des Lauf-Knopfs in der Tagesauswahl: der geplante Lauf von heute, sonst „frei“
+function runBarLabel() {
+  const it = R.planFor(dkey());
+  return it ? ({long: tx("Lang {km}", {km: km(it.km)}), easy: tx("Locker {km}", {km: km(it.km)}), race: tx("Rennen")})[it.kind] || tx("Hart {km}", {km: km(it.km)}) : tx("Freier Lauf");
+}
+// „Heute“ mit ausgewähltem Lauf: wie ein Trainingstag, mit Plan, Tempo und „Lauf eintragen“
+function viewTodayRun(p, item) {
+  const k = dkey(), g = D().runGoal, done = runDone(k), plan = R.buildPlan(), next = !item && plan ? R.nextPlanned(plan) : null;
+  const pw = plan && R.weekOf(k, plan), wk = R.weeklyKm(1)[0].km;
+  view.innerHTML = `
+    <p class="eyebrow planname">${g ? esc(tx("{dist} am {date}", {dist: distName(g.dist), date: shortDay(g.date)})) + " · " + esc(runCountdown(g)) : tx("Laufen")}</p>
+    <h1 class="big">${item && !done.length ? tx("Heute:") + "<br>" : ""}${esc(item ? (item.kind === "long" ? tx("Langer Lauf") : item.kind === "easy" ? tx("Lockerer Lauf") : item.kind === "race" ? tx("Rennen") : tx("Harter Lauf")) : tx("Lauf"))}</h1>
+    ${weekCard()}
+    ${dayBar(p, "run", "pickday", tx("Trainingstag wählen"), false, runBarLabel())}
+    <section class="card" aria-label="${tx("Lauf")}">
+      ${done.length ? `<p><span aria-hidden="true">✓ </span>${tx("Heute gelaufen: {x}", {x: runDoneTxt(done)})}</p>`
+        : item ? `<p><b>${esc(runItemText(item))}</b></p><p class="meta">${esc(runPaceHint(item))}</p>`
+        : `<p>${tx("Heute ist kein Lauf geplant. Du kannst trotzdem laufen und ihn eintragen.")}</p>${next ? `<p class="meta">${tx("Als Nächstes {day}: {what}", {day: shortDay(next.date), what: runItemText(next)})}</p>` : ""}`}
+      <p class="meta">${esc(pw ? tx("Diese Woche {a} von {b}", {a: km(wk), b: km(pw.km)}) : tx("Diese Woche {a}", {a: km(wk)}))}</p>
+      <div class="wkbtns"><a class="linkbtn" href="#/laufen">${g ? tx("Plan und Läufe") : tx("Läufe und Ziel")} <span aria-hidden="true">›</span></a></div>
+    </section>
+    <div class="actionbar"><button class="btn primary" data-act="runlog" ${item && !done.length ? `data-plan="${k}"` : ""} aria-haspopup="dialog">${done.length ? tx("Weiteren Lauf eintragen") : tx("Lauf eintragen")}</button></div>`;
+}
+function runCountdown(g) {
+  const d = Math.round((new Date(g.date + "T12:00:00") - new Date(dkey() + "T12:00:00")) / 864e5);
+  return d < 0 ? tx("vorbei") : d === 0 ? tx("heute") : d < 14 ? txn(d, "noch {n} Tag", "noch {n} Tage") : txn(Math.floor(d / 7), "noch {n} Woche", "noch {n} Wochen");
+}
+function goalCard(plan) {
+  const g = D().runGoal;
+  if (!g) return `<section class="card" aria-labelledby="rg-h"><h2 id="rg-h">${tx("Dein Ziel")}</h2>
+    <p>${tx("Leg ein Ziel fest: 10 km, Halbmarathon oder Marathon. SATZ baut daraus einen Plan bis zum Renntag, der sich an deine echten Läufe anpasst.")}</p>
+    <div class="row-btns"><button class="btn primary" data-act="rungoal" aria-haspopup="dialog">${tx("Ziel festlegen")}</button></div></section>`;
+  const pr = R.predict(g), pc = R.paces(g), re = R.realism(g), past = g.date < dkey();
+  const reTxt = {ok: tx("Dein Ziel passt zur Prognose."),
+    hart: tx("Ehrgeizig: etwas schneller als die Prognose. Mit {n} Wochen Training möglich, aber nicht sicher.", {n: R.weeksLeft(g)}),
+    zu_schnell: pr ? tx("Dein Ziel ist deutlich schneller als die Prognose. Realistischer ist {t}. Ein neuer Test in ein paar Wochen zeigt, ob du näher kommst.", {t: R.fmtTime(pr.real)}) : "",
+    test: tx("Für eine Prognose fehlt ein Test: Lauf 5 oder 10 km so schnell du kannst und trag die Zeit ein."),
+    frei: tx("Ziel: ankommen. Die Tempo-Stufen richten sich nach deinem Test, sonst läufst du nach Gefühl.")}[re];
+  const warn = [];
+  if (!past && g.dist > 40 && R.weeksLeft(g) < 8) warn.push(tx("Weniger als 8 Wochen bis zum Marathon: Der Plan ist sehr kurz. Überleg, ob ein späteres Rennen besser passt."));
+  if (!past && plan && g.dist > 40 && plan.peak && plan.peak < 24) warn.push(tx("Längster geplanter Lauf: {p}. Mehr erlaubt die 10-%-Regel bis zum Renntag nicht. Ist dir das zu wenig: späteres Rennen oder Ziel „ankommen“.", {p: km(plan.peak)}));
+  return `<section class="card" aria-labelledby="rg-h">
+    <div class="wkhead"><h2 id="rg-h">${tx("{dist} am {date}", {dist: distName(g.dist), date: esc(longDay(g.date))})}</h2><span class="num">${esc(runCountdown(g))}</span></div>
+    <p class="meta">${g.target ? tx("Zielzeit {t}", {t: R.fmtTime(g.target)}) : tx("Ziel: ankommen")}${pr ? " · " + tx("Prognose {t}", {t: R.fmtTime(pr.real)}) + " " + iB(tx("So rechnet SATZ die Prognose"), `<p>${tx("Aus deinem Test ({d} in {t}) mit der Riegel-Formel: {r}.", {d: km(g.test.dist), t: R.fmtTime(g.test.sec), r: R.fmtTime(pr.riegel)})}</p>${pr.add ? `<p>${tx("Für den Marathon schlägt SATZ {p} % auf. Grund: Die Riegel-Formel schätzt Freizeitläufer im Marathon meist zu schnell, bei der Hälfte um mindestens 10 Minuten (Vickers & Vertosick 2016).", {p: Math.round(pr.add * 100)})}</p>` : ""}`) : ""}</p>
+    ${reTxt ? `<p>${esc(reTxt)}</p>` : ""}
+    ${warn.map(w => `<p class="note">${esc(w)}</p>`).join("")}
+    ${pc ? `<ul class="logged paces"><li><span>${tx("Locker und lang")}</span><span class="num">${R.fmtPace(pc.easy[0])}–${paceTxt(pc.easy[1])}</span></li><li><span>${tx("Schwelle")}</span><span class="num">${paceTxt(pc.thr)}</span></li><li><span>${tx("Renntempo")}</span><span class="num">${paceTxt(pc.race)}</span></li></ul>` : ""}
+    <div class="row-btns"><button class="btn small" data-act="rungoal" aria-haspopup="dialog">${tx("Ziel ändern")}</button><button class="btn small" data-act="rungoal" data-test="1" aria-haspopup="dialog">${tx("Test eintragen")}</button></div>
+  </section>`;
+}
+// Balken: Wochenkilometer der letzten Wochen, die laufende Woche mit dem geplanten Umfang als Rahmen
+function kmBars(weeks, planned) {
+  if (!weeks.some(w => w.km) && !planned) return "";
+  const W = 320, H = 130, Lp = 8, B = 22, T = 16, n = weeks.length, bw = (W - 2 * Lp) / n, max = Math.max(planned || 0, ...weeks.map(w => w.km), 1);
+  const Y = v => T + (1 - v / max) * (H - T - B);
+  const lab = weeks.map(w => `${shortDate(w.ws + "T12:00:00")}: ${km(w.km)}`).join(", ");
+  return `<figure class="chart bars"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(tx("Wochenkilometer: {list}", {list: lab}) + (planned ? ". " + tx("Geplant diese Woche: {k}", {k: km(planned)}) : ""))}">
+    <line x1="${Lp}" x2="${W - Lp}" y1="${H - B}" y2="${H - B}" class="grid"/>
+    ${weeks.map((w, i) => { const x = Lp + i * bw + 4, last = i === n - 1;
+      return `${last && planned ? `<rect x="${x}" y="${Y(planned)}" width="${bw - 8}" height="${H - B - Y(planned)}" class="plan" rx="4"/>` : ""}<rect x="${x}" y="${Y(w.km)}" width="${bw - 8}" height="${Math.max(0, H - B - Y(w.km))}" rx="4"${last ? ' class="cur"' : ""}/>
+      ${w.km ? `<text x="${x + (bw - 8) / 2}" y="${Y(w.km) - 4}" text-anchor="middle">${fmt(Math.round(w.km))}</text>` : ""}`; }).join("")}
+    <text x="${Lp}" y="${H - 6}">${esc(shortDate(weeks[0].ws + "T12:00:00"))}</text><text x="${W - Lp}" y="${H - 6}" text-anchor="end">${tx("diese Woche")}</text>
+  </svg><figcaption class="meta">${tx("Kilometer pro Woche (Mo–So)")}${planned ? " · " + tx("Rahmen: geplant") : ""}</figcaption></figure>`;
+}
+function planWeekList(w, open) {
+  const k = dkey();
+  return `<ul class="logged rplan">${w.items.map(i => { const done = runDone(i.date), past = i.date < k;
+    const st = done.length ? `<span class="rst ok"><span aria-hidden="true">✓</span> ${esc(runDoneTxt(done))}</span>` : past ? `<span class="rst miss">${tx("verpasst, nicht nachholen")}</span>` : "";
+    return `<li class="${i.date === k ? "today" : ""}"><span><b>${esc(shortDay(i.date))}${i.date === k ? " · " + tx("heute") : ""}</b><br>${esc(runItemText(i))}${!past && !done.length ? `<br><small class="meta">${esc(runPaceHint(i))}</small>` : ""}${st ? "<br>" + st : ""}</span>
+      ${open && !done.length && i.date <= k ? `<button class="btn small" data-act="runlog" data-plan="${i.date}" aria-haspopup="dialog" aria-label="${esc(tx("Lauf vom {day} eintragen", {day: shortDay(i.date)}))}">${tx("Eintragen")}</button>` : ""}</li>`; }).join("")}</ul>`;
+}
+const raceTips = () => [tx("Nichts Neues am Renntag: Schuhe, Frühstück und Gels vorher im langen Lauf testen."), tx("2–3 Tage vorher mehr Kohlenhydrate essen."),
+  tx("Ab 10 Tagen vorher kein schweres Beintraining mehr."), tx("Die ersten 5 km nicht schneller als dein Renntempo."), tx("Startnummer und Anreise am Vortag klären.")];
+function viewRun() {
+  const g = D().runGoal, plan = R.buildPlan(), k = dkey(), cur = plan && R.weekOf(k, plan), list = R.sortedRuns(), br = R.breakDays();
+  const later = plan ? plan.weeks.filter(w => w !== cur && w.ws > k) : [];
+  view.innerHTML = `<h1 class="big">${tx("Laufen")}</h1>
+    ${goalCard(plan)}
+    <div class="row-btns" style="margin:0 0 12px"><button class="btn primary" data-act="runlog" aria-haspopup="dialog">${tx("Lauf eintragen")}</button></div>
+    ${g && br != null && br >= 14 ? `<p class="note">${tx("Dein letzter Lauf ist {n} Tage her. Der Plan setzt deshalb niedriger an: Der lange Lauf richtet sich nach dem, was du in den letzten 30 Tagen gelaufen bist.", {n: br})}</p>` : ""}
+    ${kmBars(R.weeklyKm(8), cur ? cur.km : 0)}
+    ${cur ? `<h2 class="sec">${tx("Diese Woche")} · ${esc(phaseName(cur.phase))}${cur.cut ? " · " + tx("Entlastung") : ""} ${iB(tx("So entsteht dein Plan"), `<p>${tx("SATZ rechnet vom Renntag rückwärts: Basis, Aufbau, spezifische Wochen mit Renntempo und 2 Wochen Taper. Jede 4. Woche ist leichter.")}</p><p>${tx("Der lange Lauf ist nie mehr als 10 % länger als dein längster Lauf der letzten 30 Tage. Diese Grenze zeigte in einer Studie mit über 5.000 Läufern den klarsten Zusammenhang mit Verletzungen (Frandsen et al. 2025).")}</p><p>${tx("Verpasste Läufe holst du nicht nach. Der Plan rechnet bei jedem Öffnen mit deinen echten Läufen neu.")}</p><p>${tx("Krafttraining: Leg den Beine-Tag auf den Tag des harten Laufs (erst laufen, dann mit ein paar Stunden Abstand Kraft) und mindestens 2 Tage vor den langen Lauf.")}</p>`)}</h2>
+      ${cur.paused ? `<p class="meta">${tx("Pausenwoche: In dieser Woche ist kein Lauf geplant.")}</p>` : planWeekList(cur, true)}
+      ${cur.phase === "race" || cur.phase === "taper" ? `<h2 class="sec">${tx("Vor dem Rennen")}</h2><ul class="logged">${raceTips().map(t => `<li><span>${esc(t)}</span></li>`).join("")}</ul>` : ""}` : ""}
+    ${later.length ? `<h2 class="sec">${tx("Plan bis zum Renntag")}</h2>
+      ${later.map(w => `<details><summary>${tx("Woche ab {d}", {d: esc(shortDate(w.ws + "T12:00:00"))})} · ${esc(phaseName(w.phase))}${w.cut ? " · " + tx("Entlastung") : ""} · ${w.paused ? tx("Pause") : km(w.km)}</summary>${w.paused ? `<p class="meta">${tx("Pausenwoche")}</p>` : planWeekList(w, false)}</details>`).join("")}` : ""}
+    ${g && g.date < k ? `<p class="note">${tx("Dein Renntag ist vorbei. Leg ein neues Ziel fest, dann rechnet SATZ einen neuen Plan.")}</p>` : ""}
+    <h2 class="sec">${tx("Deine Läufe")}</h2>
+    ${list.length ? `<ul class="logged runs">${list.slice(0, ui.runAll ? 1e4 : 15).map(r => `<li><button type="button" class="setrow" data-act="runedit" data-id="${esc(r.id)}" aria-haspopup="dialog"><span><b>${esc(shortDay(r.date))}</b> · ${esc(runType(r.type))}${r.note ? `<br><small class="meta">${esc(r.note)}</small>` : ""}</span><span class="num">${km(r.km)}${r.sec ? `<br><small>${R.fmtTime(r.sec)} · ${paceTxt(r.sec / r.km)}</small>` : ""}</span></button></li>`).join("")}</ul>
+      ${list.length > 15 && !ui.runAll ? `<button type="button" class="linkbtn" data-act="runall">${txn(list.length, "Alle {n} Läufe zeigen", "Alle {n} Läufe zeigen")}</button>` : ""}`
+      : `<p class="meta">${tx("Noch keine Läufe. Trag deinen ersten Lauf ein: Distanz und Zeit reichen.")}</p>`}
+    <div style="height:24px"></div>`;
+}
+// Eintragen oder ändern. prefill aus dem Plan: Datum, Distanz und Art
+function openRunLog(id, planKey) {
+  const r = id ? R.runs().find(x => x.id === id) : null, it = !r && planKey ? R.planFor(planKey) : null;
+  const type = r ? r.type : it ? ({long: "long", easy: "easy", race: "race"})[it.kind] || (it.q && it.q.kind === "thr" ? "tempo" : it.q && it.q.kind === "strides" ? "easy" : "mrt") : "easy";
+  ui.runEdit = r ? r.id : null;
+  openDialog(`<h2 id="dlg-h">${r ? tx("Lauf ändern") : tx("Lauf eintragen")}</h2>
+    ${it ? `<p class="meta" style="text-align:center;margin-top:-10px">${tx("Geplant: {x}", {x: esc(runItemText(it))})}</p>` : ""}
+    <label class="field">${tx("Datum")} <input type="date" id="rl-date" value="${r ? r.date : planKey || dkey()}" max="${dkey()}"></label>
+    <label class="field">${tx("Art")} <select id="rl-type">${R.RUN_TYPES.map(t => `<option value="${t}" ${t === type ? "selected" : ""}>${esc(runType(t))}</option>`).join("")}</select></label>
+    <label class="field">${tx("Distanz in km")} <input id="rl-km" inputmode="decimal" autocomplete="off" value="${r ? fmt(r.km) : it ? fmt(it.km) : ""}" data-on="rlive"></label>
+    <label class="field">${tx("Zeit (z. B. 45:30 oder 1:05:00)")} <input id="rl-time" inputmode="numeric" autocomplete="off" value="${r && r.sec ? R.fmtTime(r.sec) : ""}" data-on="rlive"></label>
+    <p class="meta" id="rl-live" aria-live="polite"></p>
+    <label class="field">${tx("Wie anstrengend? (1 = sehr leicht, 10 = maximal)")} <select id="rl-rpe"><option value="">–</option>${Array.from({length: 10}, (_, i) => `<option value="${i + 1}" ${r && r.rpe === i + 1 ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>
+    <label class="field">${tx("Durchschnittspuls (optional)")} <input id="rl-hr" inputmode="numeric" autocomplete="off" value="${r && r.hr ? r.hr : ""}"></label>
+    <label class="field">${tx("Notiz (optional)")} <input id="rl-note" maxlength="300" value="${esc(r && r.note || "")}"></label>
+    <p class="err" hidden></p>
+    <div class="dlg-actions">${r ? `<button class="btn destructive" data-act="rundel">${tx("Löschen")}</button>` : `<button class="btn" data-act="close">${tx("Abbrechen")}</button>`}<button class="btn primary" data-act="runsave">${tx("Speichern")}</button></div>`, r ? "#dlg-h" : "#rl-km");
+  runLive();
+}
+// Tempo und 10-%-Hinweis, während man tippt
+function runLive() {
+  const o = $("#rl-live"); if (!o) return;
+  const k = num($("#rl-km").value), sec = R.parseTime($("#rl-time").value), date = $("#rl-date").value || dkey();
+  const parts = [];
+  if (k > 0 && sec > 0) parts.push(tx("Tempo {p}", {p: paceTxt(sec / k)}));
+  const sp = k > 0 && R.spike(k, date, ui.runEdit);
+  if (sp) parts.push(tx("Achtung: {p} % länger als dein längster Lauf der letzten 30 Tage ({ref}). Mehr als 10 % erhöht das Verletzungsrisiko.", {p: sp.pct, ref: km(sp.ref)}));
+  o.textContent = parts.join(" ");
+}
+function saveRun() {
+  const k = Math.round(num($("#rl-km").value) * 100) / 100, t = $("#rl-time").value.trim(), sec = t ? R.parseTime(t) : 0, date = $("#rl-date").value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > dkey()) return dlgError(tx("Bitte ein Datum bis heute wählen."));
+  if (!(k > 0 && k <= 400)) return dlgError(tx("Bitte die Distanz in Kilometern eintragen, z. B. 8,5."));
+  if (t && !sec) return dlgError(tx("Zeit bitte als Minuten:Sekunden oder Stunden:Minuten:Sekunden, z. B. 45:30."));
+  const hr = Math.round(num($("#rl-hr").value)), rpe = +$("#rl-rpe").value || 0, note = $("#rl-note").value.trim().slice(0, 300);
+  if (hr && (hr < 40 || hr > 230)) return dlgError(tx("Puls bitte zwischen 40 und 230."));
+  const data = {date, km: k, sec, type: $("#rl-type").value, ...(rpe ? {rpe} : {}), ...(hr ? {hr} : {}), ...(note ? {note} : {})};
+  const snap = St.snapshot(), sp = R.spike(k, date, ui.runEdit), g = D().runGoal;
+  let x;
+  if (ui.runEdit) { x = R.updateRun(ui.runEdit, data); ["rpe", "hr", "note"].forEach(f => { if (!(f in data)) delete x[f]; }); }
+  else x = R.addRun(data);
+  // Test oder Wettkampf über 5 km bis Marathon: als neuer Test für die Prognose übernehmen
+  let asTest = false;
+  if (g && sec && (data.type === "test" || data.type === "race") && k >= 3 && (!g.test || !g.test.date || g.test.date <= date)) { g.test = {dist: k, sec, date}; asTest = true; }
+  persist(); closeDialog(); rerender();
+  const msg = [ui.runEdit ? tx("Lauf geändert.") : tx("Lauf gespeichert: {k}.", {k: km(k)})];
+  if (asTest) msg.push(tx("Als Test für die Prognose übernommen."));
+  if (sp) msg.push(tx("{p} % länger als dein längster Lauf der letzten 30 Tage. Plane die nächsten Läufe kürzer.", {p: sp.pct}));
+  toast(msg.join(" "), () => { St.restore(snap); rerender(); });
+  ui.runEdit = null;
+}
+function openRunGoal(focusTest) {
+  const g = D().runGoal || {dist: 42.195, date: "", target: 0, days: [1, 3, 6], long: 6, quality: 1, base: {weekKm: 0, longKm: 0}};
+  ui.rgDays = [...g.days];
+  const t = g.test || {}, tests = [[5, tx("5 km")], [10, tx("10 km")], [21.0975, tx("Halbmarathon")], [42.195, tx("Marathon")]];
+  const custom = t.dist && !tests.some(x => x[0] === t.dist);
+  openDialog(`<h2 id="dlg-h">${tx("Ziel festlegen")}</h2>
+    <label class="field">${tx("Strecke")} <select id="rg-dist">${R.DISTS.map(d => `<option value="${d}" ${d === g.dist ? "selected" : ""}>${distName(d)}</option>`).join("")}</select></label>
+    <label class="field">${tx("Renntag")} <input type="date" id="rg-date" value="${g.date}" min="${St.keyAdd(dkey(), 1)}"></label>
+    <label class="field">${tx("Zielzeit (leer = ankommen)")} <input id="rg-target" inputmode="numeric" autocomplete="off" placeholder="3:59:00" value="${g.target ? R.fmtTime(g.target) : ""}"></label>
+    <div class="field" role="group" aria-labelledby="rg-days-l"><span id="rg-days-l">${tx("Lauftage")}</span><div class="seg wrap7" id="rg-days">${WD().map((w, i) => `<button type="button" data-act="rgday" data-d="${i}" aria-pressed="${ui.rgDays.includes(i)}" aria-label="${WDL()[i]}">${w}</button>`).join("")}</div></div>
+    <label class="field">${tx("Langer Lauf am")} <select id="rg-long">${WDL().map((w, i) => `<option value="${i}" ${i === g.long ? "selected" : ""}>${w}</option>`).join("")}</select></label>
+    <label class="field">${tx("Harter Lauf am")} <select id="rg-quality">${WDL().map((w, i) => `<option value="${i}" ${i === g.quality ? "selected" : ""}>${w}</option>`).join("")}</select></label>
+    <h3 class="sec">${tx("Wo stehst du gerade?")}</h3>
+    <label class="field">${tx("Kilometer pro Woche zurzeit")} <input id="rg-wk" inputmode="decimal" autocomplete="off" value="${g.base.weekKm || ""}"></label>
+    <label class="field">${tx("Längster Lauf der letzten 30 Tage (km)")} <input id="rg-lk" inputmode="decimal" autocomplete="off" value="${g.base.longKm || ""}"></label>
+    <p class="meta">${tx("Sobald du Läufe einträgst, rechnet der Plan mit denen statt mit diesen Angaben.")}</p>
+    <h3 class="sec" id="rg-test-h">${tx("Letzter Test oder Wettkampf (für die Prognose)")}</h3>
+    <label class="field">${tx("Strecke")} <select id="rg-tdist"><option value="">–</option>${tests.map(([d, l]) => `<option value="${d}" ${t.dist === d ? "selected" : ""}>${l}</option>`).join("")}<option value="x" ${custom ? "selected" : ""}>${tx("Andere Strecke")}</option></select></label>
+    <label class="field">${tx("Andere Strecke in km")} <input id="rg-tkm" inputmode="decimal" autocomplete="off" value="${custom ? fmt(t.dist) : ""}"></label>
+    <label class="field">${tx("Zeit (z. B. 52:30)")} <input id="rg-tsec" inputmode="numeric" autocomplete="off" value="${t.sec ? R.fmtTime(t.sec) : ""}"></label>
+    <label class="field">${tx("Datum des Tests")} <input type="date" id="rg-tdate" value="${t.date || ""}" max="${dkey()}"></label>
+    <p class="err" hidden></p>
+    <div class="dlg-actions">${D().runGoal ? `<button class="btn destructive" data-act="rungoaldel">${tx("Ziel löschen")}</button>` : `<button class="btn" data-act="close">${tx("Abbrechen")}</button>`}<button class="btn primary" data-act="rungoalsave">${tx("Speichern")}</button></div>`, focusTest ? "#rg-tdist" : "#dlg-h");
+  if (focusTest) { const h = $("#rg-test-h"); if (h) h.scrollIntoView({block: "start"}); }
+}
+function saveRunGoal() {
+  const dist = +$("#rg-dist").value, date = $("#rg-date").value, tt = $("#rg-target").value.trim(), target = tt ? R.parseTime(tt) : 0;
+  const days = [...new Set(ui.rgDays)].sort(), long = +$("#rg-long").value, quality = +$("#rg-quality").value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date <= dkey()) return dlgError(tx("Bitte einen Renntag in der Zukunft wählen."));
+  if (tt && !target) return dlgError(tx("Zielzeit bitte als Stunden:Minuten:Sekunden, z. B. 3:59:00."));
+  if (days.length < 2) return dlgError(tx("Bitte mindestens 2 Lauftage wählen."));
+  if (long === quality) return dlgError(tx("Langer und harter Lauf brauchen verschiedene Tage."));
+  if (!days.includes(long) || !days.includes(quality)) return dlgError(tx("Langer und harter Lauf müssen auf Lauftagen liegen."));
+  const wk = num($("#rg-wk").value), lk = num($("#rg-lk").value);
+  if (wk < 0 || wk > 300 || lk < 0 || lk > 60) return dlgError(tx("Bitte die Kilometer prüfen."));
+  const td = $("#rg-tdist").value, tdist = td === "x" ? num($("#rg-tkm").value) : +td, ts = $("#rg-tsec").value.trim(), tsec = ts ? R.parseTime(ts) : 0, tdate = $("#rg-tdate").value;
+  if (td && (!tdist || tdist > 50)) return dlgError(tx("Bitte die Teststrecke in Kilometern eintragen."));
+  if (td && !tsec) return dlgError(tx("Bitte die Testzeit eintragen, z. B. 52:30."));
+  const snap = St.snapshot();
+  D().runGoal = {dist, date, target, days, long, quality, base: {weekKm: wk, longKm: lk}, ...(td && tsec ? {test: {dist: tdist, sec: tsec, ...(/^\d{4}-\d{2}-\d{2}$/.test(tdate) ? {date: tdate} : {})}} : {})};
+  persist(); closeDialog();
+  if (!location.hash.startsWith("#/laufen")) go("#/laufen"); else rerender();
+  toast(tx("Ziel gespeichert. Dein Plan steht unter Laufen."), () => { St.restore(snap); rerender(); });
+}
+function runHistCard() {
+  if (!R.runs().length) return "";
+  const now = new Date(), m = R.monthKm(now.getFullYear(), now.getMonth()), pm = R.monthKm(new Date(now.getFullYear(), now.getMonth() - 1, 1).getFullYear(), new Date(now.getFullYear(), now.getMonth() - 1, 1).getMonth());
+  return `<section class="card" aria-labelledby="rh-h"><div class="wkhead"><h2 id="rh-h">${tx("Laufen")}</h2></div>
+    <div class="mstats"><div><b class="num">${fmt(Math.round(m.km * 10) / 10)}<small class="u"> km</small></b><span>${tx("diesen Monat")}</span><small>${tx("Vormonat {v}", {v: km(pm.km)})}</small></div><div><b class="num">${m.n}</b><span>${m.n === 1 ? tx("Lauf") : tx("Läufe")}</span><small>${tx("Vormonat {v}", {v: pm.n})}</small></div></div>
+    <div class="wkbtns"><a class="linkbtn" href="#/laufen">${tx("Alle Läufe und Plan")} <span aria-hidden="true">›</span></a></div></section>`;
+}
+
 /* ============ Aktionen ============ */
 const A = {
   updcheck: async () => {
@@ -1577,7 +1810,7 @@ const A = {
   // Beim Zutat-Auswählen führt Abbrechen zurück ins Rezept statt alles zu schließen
   close: () => { if (ui.rpick && ui.recipe) { ui.rpick = false; return openRecipe(); } closeDialog(); },
   setlang: t => { const id = t.dataset.v; if (id === I.lang()) return; D().settings.lang = id; persist(); applyLang(); route(); const b = view.querySelector(`[data-act="setlang"][data-v="${id}"]`); if (b) b.focus(); say(tx("Sprache: {name}.", {name: I.LANGS.find(l => l.id === id).name})); },
-  pickday: t => { ui.day = +t.dataset.i; rerender(`[data-act="pickday"][data-i="${ui.day}"]`); },
+  pickday: t => { ui.day = t.dataset.i === "run" ? "run" : +t.dataset.i; rerender(`[data-act="pickday"][data-i="${ui.day}"]`); },
   start: t => { if (D().active) return go("#/training"); const p = St.activePlan(); St.startSession(p, +t.dataset.i); ui.summary = false; ui.key = ""; ui.day = null; go("#/training"); say(tx("Training gestartet: {name}.", {name: lib(p.days[+t.dataset.i].name)})); },
   adopt: t => {
     const tpl = TEMPLATES.find(x => x.id === t.dataset.id), p = St.instantiate(tpl);
@@ -1850,6 +2083,18 @@ const A = {
     toast(tx("Alle Daten gelöscht."), () => { St.restore(snap); go("#/mehr/daten"); });
   },
 };
+// Laufen (ab 0.15.0)
+Object.assign(A, {
+  runlog: t => openRunLog(null, t.dataset.plan || null),
+  runedit: t => openRunLog(t.dataset.id),
+  runsave: () => saveRun(),
+  rundel: () => { const id = ui.runEdit, snap = St.snapshot(); R.deleteRun(id); persist(); closeDialog(); rerender(); ui.runEdit = null; toast(tx("Lauf gelöscht."), () => { St.restore(snap); rerender(); }); },
+  runall: () => { ui.runAll = true; rerender(); },
+  rungoal: t => openRunGoal(!!t.dataset.test),
+  rungoalsave: () => saveRunGoal(),
+  rungoaldel: () => { const snap = St.snapshot(); D().runGoal = null; persist(); closeDialog(); rerender(); toast(tx("Ziel gelöscht. Deine Läufe bleiben."), () => { St.restore(snap); rerender(); }); },
+  rgday: t => { const d = +t.dataset.d; ui.rgDays = ui.rgDays.includes(d) ? ui.rgDays.filter(x => x !== d) : [...ui.rgDays, d]; t.setAttribute("aria-pressed", String(ui.rgDays.includes(d))); },
+});
 function rerenderKeep(t) {
   const sel = `[data-act="${t.dataset.act}"]` + (t.dataset.d ? `[data-d="${t.dataset.d}"]` : "") + (t.dataset.v ? `[data-v="${t.dataset.v}"]` : "");
   rerender(sel);
@@ -1864,6 +2109,7 @@ document.addEventListener("click", ev => {
 document.addEventListener("input", ev => {
   const k = ev.target.dataset.on;
   if (k === "pq") { ui.pq = ev.target.value; renderPickList(); }
+  if (k === "rlive" || ev.target.id === "rl-date") runLive();
   if (k === "exq") { ui.exq = ev.target.value; const pos = ev.target.selectionStart; rerender('[data-on="exq"]'); const f = view.querySelector('[data-on="exq"]'); f.setSelectionRange(pos, pos); }
 });
 document.addEventListener("change", ev => {
@@ -1901,7 +2147,7 @@ document.addEventListener("change", ev => {
 dlg.addEventListener("keydown", ev => {
   if (ev.key === "Enter" && ev.target.id === "fq") { ev.preventDefault(); const b = dlg.querySelector('[data-act="offsearch"]'); if (b) b.click(); return; }
   if (ev.key !== "Enter" || ev.target.tagName !== "INPUT" || ev.target.type === "search" || ev.target.type === "checkbox") return;
-  ev.preventDefault(); const b = dlg.querySelector('[data-act="slotsave"],[data-act="exsave"],[data-act="amountsave"],[data-act="foodsave"],[data-act="goalsave"],[data-act="bclookup"],[data-act="quicksave"],[data-act="wsave"],[data-act="setsave"]'); if (b) b.click();
+  ev.preventDefault(); const b = dlg.querySelector('[data-act="slotsave"],[data-act="exsave"],[data-act="amountsave"],[data-act="foodsave"],[data-act="goalsave"],[data-act="bclookup"],[data-act="quicksave"],[data-act="wsave"],[data-act="setsave"],[data-act="runsave"],[data-act="rungoalsave"]'); if (b) b.click();
 });
 
 /* ============ Tab-Bar: Pille ziehen ============ */

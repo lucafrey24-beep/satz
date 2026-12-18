@@ -1,6 +1,7 @@
 // Zustand, Speicherung, Progression und Volumen.
 import {EXERCISES, TEMPLATES, MUSCLES, MEASURES, isCompound, defaultRest, isMobility, noLoad} from "./data.js";
 import {LANG_IDS, locale, t as tx, tn as txn} from "./i18n.js";
+import {sanitize as sanitizeRuns} from "./run.js";
 const MEASURE_IDS = new Set(MEASURES.map(m => m.id));
 
 const KEY = "satz-data";
@@ -101,6 +102,9 @@ function migrate() {
   // Ab 0.10: Sprache. Wer SATZ schon vorher genutzt hat, bekommt keine Sprachauswahl und behält Deutsch.
   // Nur ein ganz neuer Start (fresh, lang "") zeigt die Auswahl.
   if (S.settings.lang === undefined) S.settings.lang = "de";
+  // Ab 0.15.0: Läufe und Ausdauerziel, eigene Felder neben den Krafttrainings (S.sessions bleibt unberührt)
+  if (!Array.isArray(S.runs)) S.runs = [];
+  if (S.runGoal === undefined) S.runGoal = null;
 }
 export const currentWeight = () => S.weights.length ? S.weights[S.weights.length - 1].kg : 0;
 
@@ -658,5 +662,5 @@ export function sanitizeImport(d) {
   const activePlanId = d.activePlanId && plans.some(p => p.id === d.activePlanId) ? d.activePlanId : plans[0]?.id || null;
   const dayPlan = {};
   for (const [k, v] of Object.entries(d.dayPlan && typeof d.dayPlan === "object" ? d.dayPlan : {})) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && DAY_STATES.includes(v)) dayPlan[k] = v;
-  return {version: VERSION, exercises, plans, activePlanId, sessions, active: null, settings, profile, weights, measures, foods, food, pauses, dayPlan};
+  return {version: VERSION, exercises, plans, activePlanId, sessions, active: null, settings, profile, weights, measures, foods, food, pauses, dayPlan, ...sanitizeRuns(d)};
 }
