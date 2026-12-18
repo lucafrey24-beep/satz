@@ -199,9 +199,10 @@ view.addEventListener("scroll", () => {
 }, {passive: true});
 
 /* ============ Bausteine ============ */
-function dayBar(p, sel, act, label, add) {
+function dayBar(p, sel, act, label, add, run) {
   return `<div class="split" role="group" aria-label="${label}">
     ${p.days.map((d, i) => `<button type="button" aria-pressed="${i === sel}" data-act="${act}" data-i="${i}"><span class="d">${tx("Tag {n}", {n: i + 1})}</span><span class="m">${esc(lib(d.name))}</span></button>`).join("")}
+    ${run ? `<button type="button" aria-pressed="${sel === "run"}" data-act="pickday" data-i="run"><span class="d">${tx("Laufen")}</span><span class="m">${esc(run)}</span></button>` : ""}
     ${add ? `<button type="button" class="add" data-act="addday" aria-label="${tx("Tag hinzufügen")}"><span class="d" aria-hidden="true">+</span><span class="m">${tx("Tag")}</span></button>` : ""}
   </div>`;
 }
@@ -402,6 +403,9 @@ function viewToday() {
       <a class="btn primary" href="#/plan/${p.id}">${tx("Plan bearbeiten")}</a>`;
     return;
   }
+  // Ab 0.15.4: Der Lauf wird wie ein Trainingstag ausgewählt. Ist heute ein Lauf geplant und kein Krafttraining, ist er vorausgewählt.
+  const rk = dkey(), rplan = R.buildPlan(), ritem = rplan && R.planFor(rk, rplan), rdone = R.runsOn(rk).length;
+  if (ui.day === "run" || (ui.day == null && ritem && !rdone && !D().active && St.planFor(rk) !== "train")) return viewTodayRun(p, ritem);
   const di = ui.day != null && ui.day < p.days.length ? ui.day : St.nextDayIndex(p);
   const dlw = St.deloadNow(p), dsl = sl => dlw ? {...sl, sets: St.deloadSets(sl.sets)} : sl;
   const d = p.days[di], sets = d.slots.reduce((a, s) => a + dsl(s).sets, 0);
@@ -412,11 +416,10 @@ function viewToday() {
     <h1 class="big">${di === St.nextDayIndex(p) ? (todayIsTraining() ? tx("Heute:") : tx("Als Nächstes:")) + "<br>" : ""}${esc(lib(d.name))}</h1>
     ${gap != null && gap > 14 ? `<p class="note">${tx("Willkommen zurück. Dein letztes Training ist {n} Tage her. Die Vorschläge starten heute etwas leichter.", {n: gap})}</p>` : ""}
     ${weekCard()}
-    ${runTodayCard()}
     ${cycleNote(p)}
     ${backupDue() ? `<div class="bkline"><span>${D().settings.lastBackup ? txn(St.daysSince(D().settings.lastBackup), "Letzte Sicherung vor {n} Tag.", "Letzte Sicherung vor {n} Tagen.") : tx("Noch keine Sicherung.")} ${iB(tx("Warum sichern?"), tx("Deine Trainings liegen nur auf diesem Gerät. Eine Sicherungsdatei schützt sie bei Verlust oder Handywechsel. Speichere sie zum Beispiel in iCloud Drive."))}</span>
       <button class="btn small primary" data-act="export">${tx("Sichern")}</button><button class="btn small" data-act="snoozebackup" aria-label="${tx("Später erinnern")}">${tx("Später")}</button></div>` : ""}
-    ${p.days.length > 1 ? dayBar(p, di, "pickday", tx("Trainingstag wählen")) : ""}
+    ${dayBar(p, di, "pickday", tx("Trainingstag wählen"), false, runBarLabel())}
     <p class="meta">${txn(d.slots.length, "{n} Übung", "{n} Übungen")} · ${txn(sets, "{n} Satz", "{n} Sätze")} · ${tx("ca. {n} Min.", {n: mins})}</p>
     <ol class="exlist" aria-label="${tx("Übungen")}">
       ${d.slots.map(sl => { const e = St.ex(sl.exId), l = St.lastSetsFor(sl.exId);
@@ -1593,23 +1596,28 @@ function runPaceHint(i) {
 }
 const runDone = key => R.runsOn(key);
 const runDoneTxt = list => list.map(r => `${km(r.km)}${r.sec ? " " + tx("in {t}", {t: R.fmtTime(r.sec)}) : ""}`).join(", ");
-// Karte auf „Heute“
-function runTodayCard() {
-  const g = D().runGoal, k = dkey();
-  if (!g && !R.runs().length) return `<section class="card runcard" aria-labelledby="run-h"><div class="wkhead"><h2 id="run-h">${tx("Laufen")}</h2></div>
-    <p class="meta">${tx("Läufe eintragen und ein Ziel bis zum Marathon festlegen. SATZ baut daraus deinen Plan.")}</p>
-    <div class="wkbtns"><a class="linkbtn" href="#/laufen">${tx("Zum Laufen")} <span aria-hidden="true">›</span></a></div></section>`;
-  const plan = R.buildPlan(), item = plan && R.planFor(k, plan), done = runDone(k), next = plan && !item ? R.nextPlanned(plan) : null;
-  const wk = R.weeklyKm(1)[0].km, pw = plan && R.weekOf(k, plan);
-  let body;
-  if (done.length) body = `<p><span aria-hidden="true">✓ </span>${tx("Heute gelaufen: {x}", {x: runDoneTxt(done)})}</p>`;
-  else if (item) body = `<p class="runtoday"><b>${esc(runItemText(item))}</b><br><span class="meta">${esc(runPaceHint(item))}</span></p>
-    <div class="row-btns"><button class="btn small primary" data-act="runlog" data-plan="${k}" aria-haspopup="dialog">${tx("Lauf eintragen")}</button></div>`;
-  else body = `<p class="meta">${next ? tx("Heute kein Lauf geplant. Als Nächstes {day}: {what}", {day: shortDay(next.date), what: runItemText(next)}) : tx("Heute kein Lauf geplant.")}</p>`;
-  const wkTxt = pw ? tx("Diese Woche {a} von {b}", {a: km(wk), b: km(pw.km)}) : tx("Diese Woche {a}", {a: km(wk)});
-  return `<section class="card runcard" aria-labelledby="run-h"><div class="wkhead"><h2 id="run-h">${tx("Laufen")}</h2>${g ? `<span class="num">${esc(runCountdown(g))}</span>` : ""}</div>
-    ${body}<p class="meta">${esc(wkTxt)}</p>
-    <div class="wkbtns"><a class="linkbtn" href="#/laufen">${g ? tx("Plan und Läufe") : tx("Läufe und Ziel")} <span aria-hidden="true">›</span></a>${!item || done.length ? `<button type="button" class="linkbtn" data-act="runlog" aria-haspopup="dialog">${tx("Lauf eintragen")}</button>` : ""}</div></section>`;
+// Untertitel des Lauf-Knopfs in der Tagesauswahl: der geplante Lauf von heute, sonst „frei“
+function runBarLabel() {
+  const it = R.planFor(dkey());
+  return it ? ({long: tx("Lang {km}", {km: km(it.km)}), easy: tx("Locker {km}", {km: km(it.km)}), race: tx("Rennen")})[it.kind] || tx("Hart {km}", {km: km(it.km)}) : tx("Freier Lauf");
+}
+// „Heute“ mit ausgewähltem Lauf: wie ein Trainingstag, mit Plan, Tempo und „Lauf eintragen“
+function viewTodayRun(p, item) {
+  const k = dkey(), g = D().runGoal, done = runDone(k), plan = R.buildPlan(), next = !item && plan ? R.nextPlanned(plan) : null;
+  const pw = plan && R.weekOf(k, plan), wk = R.weeklyKm(1)[0].km;
+  view.innerHTML = `
+    <p class="eyebrow planname">${g ? esc(tx("{dist} am {date}", {dist: distName(g.dist), date: shortDay(g.date)})) + " · " + esc(runCountdown(g)) : tx("Laufen")}</p>
+    <h1 class="big">${item && !done.length ? tx("Heute:") + "<br>" : ""}${esc(item ? (item.kind === "long" ? tx("Langer Lauf") : item.kind === "easy" ? tx("Lockerer Lauf") : item.kind === "race" ? tx("Rennen") : tx("Harter Lauf")) : tx("Lauf"))}</h1>
+    ${weekCard()}
+    ${dayBar(p, "run", "pickday", tx("Trainingstag wählen"), false, runBarLabel())}
+    <section class="card" aria-label="${tx("Lauf")}">
+      ${done.length ? `<p><span aria-hidden="true">✓ </span>${tx("Heute gelaufen: {x}", {x: runDoneTxt(done)})}</p>`
+        : item ? `<p><b>${esc(runItemText(item))}</b></p><p class="meta">${esc(runPaceHint(item))}</p>`
+        : `<p>${tx("Heute ist kein Lauf geplant. Du kannst trotzdem laufen und ihn eintragen.")}</p>${next ? `<p class="meta">${tx("Als Nächstes {day}: {what}", {day: shortDay(next.date), what: runItemText(next)})}</p>` : ""}`}
+      <p class="meta">${esc(pw ? tx("Diese Woche {a} von {b}", {a: km(wk), b: km(pw.km)}) : tx("Diese Woche {a}", {a: km(wk)}))}</p>
+      <div class="wkbtns"><a class="linkbtn" href="#/laufen">${g ? tx("Plan und Läufe") : tx("Läufe und Ziel")} <span aria-hidden="true">›</span></a></div>
+    </section>
+    <div class="actionbar"><button class="btn primary" data-act="runlog" ${item && !done.length ? `data-plan="${k}"` : ""} aria-haspopup="dialog">${done.length ? tx("Weiteren Lauf eintragen") : tx("Lauf eintragen")}</button></div>`;
 }
 function runCountdown(g) {
   const d = Math.round((new Date(g.date + "T12:00:00") - new Date(dkey() + "T12:00:00")) / 864e5);
@@ -1802,7 +1810,7 @@ const A = {
   // Beim Zutat-Auswählen führt Abbrechen zurück ins Rezept statt alles zu schließen
   close: () => { if (ui.rpick && ui.recipe) { ui.rpick = false; return openRecipe(); } closeDialog(); },
   setlang: t => { const id = t.dataset.v; if (id === I.lang()) return; D().settings.lang = id; persist(); applyLang(); route(); const b = view.querySelector(`[data-act="setlang"][data-v="${id}"]`); if (b) b.focus(); say(tx("Sprache: {name}.", {name: I.LANGS.find(l => l.id === id).name})); },
-  pickday: t => { ui.day = +t.dataset.i; rerender(`[data-act="pickday"][data-i="${ui.day}"]`); },
+  pickday: t => { ui.day = t.dataset.i === "run" ? "run" : +t.dataset.i; rerender(`[data-act="pickday"][data-i="${ui.day}"]`); },
   start: t => { if (D().active) return go("#/training"); const p = St.activePlan(); St.startSession(p, +t.dataset.i); ui.summary = false; ui.key = ""; ui.day = null; go("#/training"); say(tx("Training gestartet: {name}.", {name: lib(p.days[+t.dataset.i].name)})); },
   adopt: t => {
     const tpl = TEMPLATES.find(x => x.id === t.dataset.id), p = St.instantiate(tpl);

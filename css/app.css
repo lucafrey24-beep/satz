@@ -124,7 +124,7 @@ main.modal:has(.actionbar){padding-bottom:calc(96px + env(safe-area-inset-bottom
 /* ---------- Tageswahl (Segmented Control) ---------- */
 .split{display:flex; gap:2px; padding:2px; margin:12px 0 16px; background:var(--fill); border-radius:10px; overflow-x:auto; scrollbar-width:none}
 .split::-webkit-scrollbar{display:none}
-.split button{flex:1 0 auto; min-width:92px; min-height:52px; border:0; border-radius:8px; background:transparent; text-align:center; padding:6px 10px}
+.split button{flex:1 1 0; min-width:76px; min-height:52px; border:0; border-radius:8px; background:transparent; text-align:center; padding:6px 6px}
 .split .d{display:block; font-weight:600; font-size:.88rem}
 .split .m{display:block; font-size:.7rem; color:var(--label-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:150px}
 .split button[aria-pressed="true"]{background:var(--card); box-shadow:0 2px 8px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.04)}
