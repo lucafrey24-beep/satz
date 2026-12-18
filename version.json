@@ -1,6 +1,54 @@
 {
- "version": "0.14.2",
+ "version": "0.15.3",
  "notes": [
+  {
+   "v": "0.15.3",
+   "date": "2026-12-19",
+   "de": [
+    "Der Laufplan geht mit: Verpasste Läufe werden nicht nachgeholt, der nächste lange Lauf richtet sich nach dem, was du wirklich gelaufen bist. Nach längerer Pause setzt der Plan niedriger an.",
+    "Wochenkilometer als Balken, in der Rennwoche eine kurze Checkliste. Pausenwochen aus dem Kalender gelten auch fürs Laufen."
+   ],
+   "en": [
+    "The running plan adapts: missed runs are not made up, and the next long run follows what you actually ran. After a longer break the plan starts lower.",
+    "Weekly kilometres as bars, and a short checklist in race week. Pause weeks from the calendar apply to running too."
+   ]
+  },
+  {
+   "v": "0.15.2",
+   "date": "2026-12-19",
+   "de": [
+    "Laufplan bis zum Renntag: Basis, Aufbau, Renntempo-Wochen und 2 Wochen Taper, jede 4. Woche leichter. Der lange Lauf wächst höchstens 10 % über deinen längsten Lauf der letzten 30 Tage.",
+    "Auf „Heute“ steht der Lauf des Tages mit Tempo-Hinweis."
+   ],
+   "en": [
+    "Running plan up to race day: base, build, race-pace weeks and a 2-week taper, every 4th week easier. The long run grows at most 10% beyond your longest run of the last 30 days.",
+    "Today shows the run of the day with a pace hint."
+   ]
+  },
+  {
+   "v": "0.15.1",
+   "date": "2026-12-19",
+   "de": [
+    "Ausdauerziel festlegen: 10 km, Halbmarathon oder Marathon mit Renntag und Zielzeit (oder nur ankommen).",
+    "Aus einem Test oder Wettkampf berechnet SATZ eine Prognose und deine Tempo-Stufen (locker, Schwelle, Renntempo) und sagt ehrlich, ob dein Ziel passt."
+   ],
+   "en": [
+    "Set an endurance goal: 10 km, half marathon or marathon with race day and target time (or just finish).",
+    "From a test or race SATZ predicts your time and your paces (easy, threshold, race pace) and tells you honestly whether your goal fits."
+   ]
+  },
+  {
+   "v": "0.15.0",
+   "date": "2026-12-19",
+   "de": [
+    "Neu: Laufen. Läufe mit Distanz, Zeit, Art und Gefühl eintragen, das Tempo rechnet SATZ aus. Läufe stehen im Kalender und im Verlauf, deine Krafttrainings bleiben unverändert.",
+    "Warnung, wenn ein Lauf mehr als 10 % länger ist als dein längster der letzten 30 Tage."
+   ],
+   "en": [
+    "New: Running. Log runs with distance, time, type and effort; SATZ works out the pace. Runs show in the calendar and history; your strength workouts stay unchanged.",
+    "Warning when a run is more than 10% longer than your longest in the last 30 days."
+   ]
+  },
   {
    "v": "0.14.2",
    "date": "2026-12-13",
