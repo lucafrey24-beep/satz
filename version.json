@@ -12,6 +12,16 @@
    ]
   },
   {
+   "v": "0.15.4",
+   "date": "2026-12-26",
+   "de": [
+    "Satz überspringen: Im Training überspringst du unter „Mehr …“ den letzten offenen Satz der aktuellen Übung, nur für heute. Rückgängig geht direkt danach oder später unter „Mehr …“. Dein Plan bleibt, wie er ist."
+   ],
+   "en": [
+    "Skip a set: in a workout, “More …” lets you skip the last open set of the current exercise, for today only. Undo right away or later under “More …”. Your plan stays as it is."
+   ]
+  },
+  {
    "v": "0.15.3",
    "date": "2026-12-19",
    "de": [
