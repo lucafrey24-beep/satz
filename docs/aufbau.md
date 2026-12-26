@@ -116,6 +116,7 @@ Bearbeiten, Auswählen und Bestätigen passiert in **Sheets**, die von unten her
 
 - **Toast** (kleine Meldung unten), z. B. „Training gelöscht.“
   - Mit „Rückgängig“-Knopf bleibt er 30 Sekunden stehen, ohne Knopf 6 Sekunden.
+  - Nach oben wischen schiebt ihn sofort weg, ohne etwas rückgängig zu machen. Mit Tastatur: Escape auf dem Knopf.
   - Löschen und ähnliche Aktionen fragen vorher nicht nach, sondern bieten danach „Rückgängig“ an.
 - **Hinweis-Kästen** im Inhalt für wichtige Lagen, z. B. „Zeit für eine Sicherung“.
 - **Fehler** erscheinen direkt im Sheet über den Feldern, mit klarer Handlungsanweisung.
@@ -129,6 +130,7 @@ Bearbeiten, Auswählen und Bestätigen passiert in **Sheets**, die von unten her
 | Gedrückt halten auf − / + | Wert läuft immer schneller weiter |
 | Pille in der Tab-Bar ziehen | Tab wechseln |
 | Sheet nach unten wischen | Sheet schließen |
+| Hinweis nach oben wischen | Hinweis ausblenden |
 | Seitlich ziehen auf der 3D-Figur | Figur drehen; kurzes Tippen wählt einen Muskel |
 | Browser-Zurück / Wischen vom Rand | Vorherige Adresse |
 

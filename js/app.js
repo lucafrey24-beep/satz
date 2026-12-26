@@ -22,7 +22,7 @@ const iB = (title, html) => { INFOS[title] = html; return `<button type="button"
 const iL = (title, html) => { INFOS[title] = html; return `<button type="button" class="ilink" data-act="info" data-t="${esc(title)}" aria-haspopup="dialog">${ICO}<span>${esc(title)}</span></button>`; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const D = () => St.S;
-export const APP_VERSION = "0.15.4";
+export const APP_VERSION = "0.15.5";
 const ui = {day: null, eday: 0, summary: false, key: "", kg: 0, reps: 8, rir: null, draft: null, draftNew: false, pq: "", pm: "", kit: "", exq: "", histEx: ""};
 const fmt = St.fmt;
 const scheme = sl => `${sl.sets}×${sl.min}–${sl.max}${St.ex(sl.exId).unit === "s" ? " s" : ""}`;
@@ -45,18 +45,60 @@ const kitSelect = on => `<label class="field">${tx("Gerät")} <select data-on="$
 
 function say(t) { const a = $("#announcer"); a.textContent = ""; setTimeout(() => a.textContent = t, 60); }
 
-let toastTimer;
+let toastTimer, toastHide = hideToast, toastMs = 0;
 function toast(msg, undo, label) {
   const t = $("#toast");
+  t.getAnimations().forEach(x => x.cancel()); t.style.translate = t.style.opacity = "";
   t.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button type="button" id="toastUndo">${esc(label || tx("Rückgängig"))}</button>` : ""}`;
   t.hidden = false;
   if (undo) $("#toastUndo").onclick = () => { undo(); hideToast(); if (!label) say(tx("Rückgängig gemacht.")); };
   clearTimeout(toastTimer);
-  const hide = () => { if (t.contains(document.activeElement)) toastTimer = setTimeout(hide, 4000); else hideToast(); };
+  toastHide = () => { if (t.contains(document.activeElement)) toastTimer = setTimeout(toastHide, 4000); else hideToast(); };
   // Mit „Rückgängig“ bleibt der Hinweis 30 s (WCAG 2.2.1: genug Zeit), sonst 6 s
-  toastTimer = setTimeout(hide, undo ? 30000 : 6000);
+  toastMs = undo ? 30000 : 6000;
+  toastTimer = setTimeout(toastHide, toastMs);
 }
-function hideToast() { $("#toast").hidden = true; }
+function hideToast() { clearTimeout(toastTimer); $("#toast").hidden = true; }
+// Nach oben wischen schiebt den Hinweis weg wie eine Mitteilung in iOS. Das heißt nur „gelesen“: Rückgängig wird dabei
+// nie ausgelöst, auch wenn der Wisch auf dem Knopf beginnt. Mit Tastatur: Escape, solange der Knopf den Fokus hat.
+(() => {
+  const t = $("#toast");
+  let id = null, y0 = 0, dy = 0, drag = false, block = false, pts = [];
+  const put = (y, o) => { t.style.translate = y ? `0 ${y}px` : ""; t.style.opacity = o < 1 ? String(o) : ""; };
+  t.addEventListener("pointerdown", ev => {
+    if (id != null || ev.button) return;
+    id = ev.pointerId; y0 = ev.clientY; dy = 0; drag = block = false; pts = [[ev.timeStamp, y0]];
+  });
+  t.addEventListener("pointermove", ev => {
+    if (ev.pointerId !== id) return;
+    dy = ev.clientY - y0;
+    if (!drag) {
+      if (Math.abs(dy) < 8) return;
+      drag = block = true; clearTimeout(toastTimer); t.setPointerCapture(id);
+      t.getAnimations().forEach(x => x.cancel());
+    }
+    pts.push([ev.timeStamp, ev.clientY]); while (pts.length > 2 && ev.timeStamp - pts[0][0] > 100) pts.shift();
+    // Nach oben folgt der Hinweis dem Finger, nach unten gibt er nur wenig nach
+    put(dy < 0 ? dy : Math.min(12, dy * .2), dy < 0 ? Math.max(.3, 1 + dy / 160) : 1);
+  });
+  const end = ev => {
+    if (ev.pointerId !== id) return;
+    id = null; if (!drag) return; drag = false; setTimeout(() => { block = false; }, 350); // nur den Klick direkt nach dem Wisch schlucken
+    const [t0, p0] = pts[0], v = (ev.clientY - p0) / Math.max(1, ev.timeStamp - t0);
+    const away = ev.type === "pointerup" && dy < 0 && (dy < -40 && v < .2 || dy < -12 && v < -.4);
+    const from = {translate: t.style.translate || "0 0", opacity: t.style.opacity || "1"};
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    put(0, 1);
+    if (!away) { toastTimer = setTimeout(toastHide, toastMs); if (!still) t.animate([from, {translate: "0 0", opacity: 1}], {duration: 260, easing: "cubic-bezier(.2,.9,.3,1.2)"}); return; }
+    if (still) return hideToast();
+    // Oben sitzende Hinweise gleiten ganz aus dem Bild, unten sitzende blenden unterwegs aus
+    const out = t.animate([from, {translate: `0 ${dy - 140}px`, opacity: 0}], {duration: 200, easing: "ease-out", fill: "forwards"});
+    out.onfinish = () => { hideToast(); out.cancel(); };
+  };
+  t.addEventListener("pointerup", end); t.addEventListener("pointercancel", end);
+  t.addEventListener("click", ev => { if (block) { block = false; ev.preventDefault(); ev.stopPropagation(); } }, true);
+  t.addEventListener("keydown", ev => { if (ev.key === "Escape") { ev.preventDefault(); hideToast(); view.focus({preventScroll: true}); } });
+})();
 
 let droppedSeen = 0;
 function persist() {
