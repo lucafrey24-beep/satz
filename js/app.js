@@ -22,7 +22,7 @@ const iB = (title, html) => { INFOS[title] = html; return `<button type="button"
 const iL = (title, html) => { INFOS[title] = html; return `<button type="button" class="ilink" data-act="info" data-t="${esc(title)}" aria-haspopup="dialog">${ICO}<span>${esc(title)}</span></button>`; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const D = () => St.S;
-export const APP_VERSION = "0.15.3";
+export const APP_VERSION = "0.15.4";
 const ui = {day: null, eday: 0, summary: false, key: "", kg: 0, reps: 8, rir: null, draft: null, draftNew: false, pq: "", pm: "", kit: "", exq: "", histEx: ""};
 const fmt = St.fmt;
 const scheme = sl => `${sl.sets}×${sl.min}–${sl.max}${St.ex(sl.exId).unit === "s" ? " s" : ""}`;
@@ -861,13 +861,16 @@ function afterText(st, it) {
   const r = st === "warm" ? (ui.mode === "find" ? 90 : 60) : st === "drop" ? 0 : it.rest;
   return r ? tx("dann {t} Pause", {t: fmtSec(r)}) : tx("dann keine Pause");
 }
+// Ab 0.15.4: letzten offenen Satz nur für heute überspringen. extra wird dabei negativ, it.sets (Planwert) und eingetragene Sätze bleiben unberührt.
+// Ein Satz bleibt immer übrig, sonst wäre es „Übung auslassen“.
+const canCutSet = (it, done) => !it.skipped && it.extra <= 0 && St.targetSets(it) > Math.max(1, done);
 // Selten gebrauchte Knöpfe im Training stecken in einem Blatt „Mehr …“
 function openExMore() {
   const a = D().active, i = a.idx, it = a.queue[i], e = St.ex(it.exId), logged = St.workFor(a, i), target = St.targetSets(it);
   const all = a.sets.filter(x => x.q === i), done = it.skipped || logged.length >= target;
   const b = (act, l, cls = "") => `<button class="btn ${cls}" data-act="exm" data-a="${act}">${l}</button>`;
   openDialog(`<h2 id="dlg-h">${esc(exName(e))}</h2>
-    <div class="exmore">${!done && (ui.stype || "work") !== "warm" ? b("warmset", tx("+ Aufwärmsatz eintragen")) : ""}${!done && logged.length && (ui.stype || "work") !== "drop" ? b("dropset", tx("+ Drop-Satz eintragen")) : ""}${done && !it.skipped ? b("adddrop", tx("+ Drop-Satz anhängen")) : ""}${b("extraset", "+ " + tx("Extra-Satz"))}${it.extra > 0 && logged.length < target ? b("extraless", "− " + tx("Extra-Satz")) : ""}
+    <div class="exmore">${!done && (ui.stype || "work") !== "warm" ? b("warmset", tx("+ Aufwärmsatz eintragen")) : ""}${!done && logged.length && (ui.stype || "work") !== "drop" ? b("dropset", tx("+ Drop-Satz eintragen")) : ""}${done && !it.skipped ? b("adddrop", tx("+ Drop-Satz anhängen")) : ""}${b("extraset", it.extra < 0 ? tx("Übersprungenen Satz zurückholen") : "+ " + tx("Extra-Satz"))}${it.extra > 0 && logged.length < target ? b("extraless", "− " + tx("Extra-Satz")) : ""}${canCutSet(it, logged.length) ? b("cutset", tx("Letzten Satz überspringen ({n} von {n})", {n: target})) : ""}
     ${done ? "" : b("swapex", tx("Übung tauschen (nur heute)"))}${all.length ? b("undoset", tx("Letzten Satz löschen")) : ""}${b("exfig", tx("Ausführung ansehen"))}${done ? "" : b("skipex", tx("Übung auslassen"), "destructive")}</div>
     <div class="dlg-actions"><button class="btn" data-act="close">${tx("Abbrechen")}</button></div>`, "#dlg-h");
 }
@@ -1917,7 +1920,22 @@ const A = {
   exfig: () => { const e = St.ex(D().active.queue[D().active.idx].exId); openDialog(`<h2 id="dlg-h">${esc(exName(e))}</h2>${exFigure(e)}<div class="dlg-actions"><button class="btn" data-act="close">${tx("Fertig")}</button></div>`, "#dlg-h"); },
   adddrop: () => { const a = D().active; ui.pin = a.idx; ui.addAfter = true; ui.stype = "drop"; rerender("#saveset"); say(tx("Drop-Satz anhängen. Gewicht und Wiederholungen einstellen, dann speichern.")); },
   extraless: () => { const a = D().active, it = a.queue[a.idx]; if (it.extra < 1 || St.workFor(a, a.idx).length >= St.targetSets(it)) return; it.extra--; persist(); rerender("#saveset"); say(tx("Extra-Satz entfernt. Jetzt {n} Sätze.", {n: St.targetSets(it)})); },
-  extraset: () => { const a = D().active; a.queue[a.idx].extra++; persist(); rerender("#saveset"); say(tx("Extra-Satz hinzugefügt. Jetzt {n} Sätze.", {n: St.targetSets(a.queue[a.idx])})); },
+  extraset: () => { const a = D().active, it = a.queue[a.idx], back = it.extra < 0; readSetInputs(); it.extra++; persist(); rerender("#saveset"); say(back ? tx("Satz zurückgeholt. Jetzt {n} Sätze.", {n: St.targetSets(it)}) : tx("Extra-Satz hinzugefügt. Jetzt {n} Sätze.", {n: St.targetSets(it)})); },
+  cutset: () => {
+    const a = D().active, i = a.idx, it = a.queue[i], n = St.targetSets(it);
+    if (!canCutSet(it, St.workFor(a, i).length)) return;
+    readSetInputs(); it.extra--;
+    // War das der letzte offene Satz, geht es wie nach dem Speichern zur nächsten Übung (oder zur Zusammenfassung). Die Pause läuft weiter.
+    const finished = St.workFor(a, i).length >= n - 1, next = finished ? St.firstOpen(a, i) : i;
+    if (finished) { ui.pin = null; ui.key = ""; if (next < 0) { ui.summary = true; a.restEnd = 0; cancelBeep(); } else a.idx = next; }
+    persist(); rerender(finished ? undefined : "#saveset");
+    if (finished) { view.scrollTop = 0; view.querySelector("h1").focus(); }
+    toast(tx("Satz {n} für heute übersprungen. Dein Plan bleibt, wie er ist.", {n}), () => {
+      // Nur den Satz zurückholen, nichts zurückspulen: Inzwischen eingetragene Sätze bleiben erhalten.
+      if (D().active !== a || it.extra >= 0) return;
+      it.extra++; a.idx = a.queue.indexOf(it); ui.pin = null; ui.summary = false; if (finished) ui.key = ""; persist(); rerender("#saveset");
+    });
+  },
   skipex: () => {
     const a = D().active, i = a.idx, name = exName(St.ex(a.queue[i].exId));
     a.queue[i].skipped = true; a.restEnd = 0;
