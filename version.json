@@ -1,6 +1,16 @@
 {
- "version": "0.15.3",
+ "version": "0.15.5",
  "notes": [
+  {
+   "v": "0.15.5",
+   "date": "2026-12-26",
+   "de": [
+    "Hinweise wie „… ausgelassen. Rückgängig“ lassen sich nach oben wegwischen, wie eine Mitteilung. Die Aktion selbst bleibt dabei bestehen."
+   ],
+   "en": [
+    "Notices like “… skipped. Undo” can be swiped up and away, like a notification. The action itself stays in place."
+   ]
+  },
   {
    "v": "0.15.3",
    "date": "2026-12-19",
