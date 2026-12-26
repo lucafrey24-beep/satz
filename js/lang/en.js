@@ -657,7 +657,7 @@ export default {
   "Letzter Satz gelöscht. Werte zum Korrigieren übernommen.": "Last set deleted. Values kept for correcting.",
   "Drop-Satz anhängen. Gewicht und Wiederholungen einstellen, dann speichern.": "Add a drop set. Set weight and reps, then save.",
   "Extra-Satz entfernt. Jetzt {n} Sätze.": "Extra set removed. Now {n} sets.",
-  "Letzten Satz überspringen (Satz {n} von {n})": "Skip last set (set {n} of {n})",
+  "Letzten Satz überspringen ({n} von {n})": "Skip last set ({n} of {n})",
   "Übersprungenen Satz zurückholen": "Bring back skipped set",
   "Satz zurückgeholt. Jetzt {n} Sätze.": "Set brought back. Now {n} sets.",
   "Satz {n} für heute übersprungen. Dein Plan bleibt, wie er ist.": "Set {n} skipped for today. Your plan stays as it is.",
