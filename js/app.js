@@ -861,7 +861,7 @@ function afterText(st, it) {
   const r = st === "warm" ? (ui.mode === "find" ? 90 : 60) : st === "drop" ? 0 : it.rest;
   return r ? tx("dann {t} Pause", {t: fmtSec(r)}) : tx("dann keine Pause");
 }
-// Ab 0.15.4: letzten offenen Satz nur für heute streichen. extra wird dabei negativ, it.sets (Planwert) und eingetragene Sätze bleiben unberührt.
+// Ab 0.15.4: letzten offenen Satz nur für heute überspringen. extra wird dabei negativ, it.sets (Planwert) und eingetragene Sätze bleiben unberührt.
 // Ein Satz bleibt immer übrig, sonst wäre es „Übung auslassen“.
 const canCutSet = (it, done) => !it.skipped && it.extra <= 0 && St.targetSets(it) > Math.max(1, done);
 // Selten gebrauchte Knöpfe im Training stecken in einem Blatt „Mehr …“
@@ -870,7 +870,7 @@ function openExMore() {
   const all = a.sets.filter(x => x.q === i), done = it.skipped || logged.length >= target;
   const b = (act, l, cls = "") => `<button class="btn ${cls}" data-act="exm" data-a="${act}">${l}</button>`;
   openDialog(`<h2 id="dlg-h">${esc(exName(e))}</h2>
-    <div class="exmore">${!done && (ui.stype || "work") !== "warm" ? b("warmset", tx("+ Aufwärmsatz eintragen")) : ""}${!done && logged.length && (ui.stype || "work") !== "drop" ? b("dropset", tx("+ Drop-Satz eintragen")) : ""}${done && !it.skipped ? b("adddrop", tx("+ Drop-Satz anhängen")) : ""}${b("extraset", it.extra < 0 ? tx("Gestrichenen Satz zurückholen") : "+ " + tx("Extra-Satz"))}${it.extra > 0 && logged.length < target ? b("extraless", "− " + tx("Extra-Satz")) : ""}${canCutSet(it, logged.length) ? b("cutset", tx("Satz {n} streichen (nur heute)", {n: target})) : ""}
+    <div class="exmore">${!done && (ui.stype || "work") !== "warm" ? b("warmset", tx("+ Aufwärmsatz eintragen")) : ""}${!done && logged.length && (ui.stype || "work") !== "drop" ? b("dropset", tx("+ Drop-Satz eintragen")) : ""}${done && !it.skipped ? b("adddrop", tx("+ Drop-Satz anhängen")) : ""}${b("extraset", it.extra < 0 ? tx("Übersprungenen Satz zurückholen") : "+ " + tx("Extra-Satz"))}${it.extra > 0 && logged.length < target ? b("extraless", "− " + tx("Extra-Satz")) : ""}${canCutSet(it, logged.length) ? b("cutset", tx("Letzten Satz überspringen (Satz {n} von {n})", {n: target})) : ""}
     ${done ? "" : b("swapex", tx("Übung tauschen (nur heute)"))}${all.length ? b("undoset", tx("Letzten Satz löschen")) : ""}${b("exfig", tx("Ausführung ansehen"))}${done ? "" : b("skipex", tx("Übung auslassen"), "destructive")}</div>
     <div class="dlg-actions"><button class="btn" data-act="close">${tx("Abbrechen")}</button></div>`, "#dlg-h");
 }
@@ -1930,7 +1930,7 @@ const A = {
     if (finished) { ui.pin = null; ui.key = ""; if (next < 0) { ui.summary = true; a.restEnd = 0; cancelBeep(); } else a.idx = next; }
     persist(); rerender(finished ? undefined : "#saveset");
     if (finished) { view.scrollTop = 0; view.querySelector("h1").focus(); }
-    toast(tx("Satz {n} für heute gestrichen. Dein Plan bleibt, wie er ist.", {n}), () => {
+    toast(tx("Satz {n} für heute übersprungen. Dein Plan bleibt, wie er ist.", {n}), () => {
       // Nur den Satz zurückholen, nichts zurückspulen: Inzwischen eingetragene Sätze bleiben erhalten.
       if (D().active !== a || it.extra >= 0) return;
       it.extra++; a.idx = a.queue.indexOf(it); ui.pin = null; ui.summary = false; if (finished) ui.key = ""; persist(); rerender("#saveset");
